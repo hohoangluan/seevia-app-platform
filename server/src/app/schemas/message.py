@@ -54,6 +54,23 @@ class UnreadMessageData(BaseModel):
     created_at: datetime
 
 
+class GlassesContactData(BaseModel):
+    """One active relative of the glasses owner, as the glasses server may address them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: str
+    aliases: list[str]
+
+
+class GlassesContactsData(BaseModel):
+    """Result of ``messages/contacts`` (owner's priority order)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    contacts: list[GlassesContactData]
+
+
 class UnreadMessagesData(BaseModel):
     """Result of ``messages/unread`` (oldest first)."""
 

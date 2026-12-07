@@ -18,6 +18,8 @@ from app.models.enums import MessageDirection
 from app.models.message import Message  # noqa: TC001
 from app.schemas.common import OkResponse, TrimmedNonEmptyStr
 from app.schemas.message import (
+    GlassesContactData,
+    GlassesContactsData,
     MessageCreatedData,
     MessageCreateRequest,
     MessageItem,
@@ -87,6 +89,24 @@ async def send_message(
     )
     await _commit_and_notify(session, service, wake)
     return OkResponse(data=data)
+
+
+@service_router.get("/contacts", response_model=OkResponse[GlassesContactsData])
+async def list_contacts(
+    glasses_device_id: Annotated[TrimmedNonEmptyStr, Query()],
+    service: Messages,
+    user_id: Annotated[TrimmedNonEmptyStr | None, Query()] = None,
+) -> OkResponse[GlassesContactsData]:
+    """Names and aliases of the owner's active relatives (name/text split, STT hotwords)."""
+    links = await service.contacts_for_glasses(glasses_device_id, user_id)
+    return OkResponse(
+        data=GlassesContactsData(
+            contacts=[
+                GlassesContactData(display_name=link.display_name, aliases=list(link.aliases))
+                for link in links
+            ]
+        )
+    )
 
 
 @service_router.get("/unread", response_model=OkResponse[UnreadMessagesData])

@@ -122,6 +122,13 @@ class MessageService:
             await self._push_to_relative(message)
         return message
 
+    async def contacts_for_glasses(
+        self, glasses_device_id: str, user_id: str | None = None
+    ) -> list[CareLink]:
+        """Active relatives of the glasses owner (names the glasses server may resolve)."""
+        owner = await self._owner_of_glasses(glasses_device_id, user_id)
+        return await self._links.list_active_for_owner(owner)
+
     async def list_unread_for_glasses(
         self, glasses_device_id: str, user_id: str | None = None
     ) -> list[Message]:

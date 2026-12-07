@@ -294,3 +294,32 @@ async def test_text_length_validated(world: World) -> None:
     )
     assert ok.status_code == 200
     assert len(await world.rows(Message)) == 1
+
+
+async def test_contacts_for_glasses_lists_active_names(world: World) -> None:
+    """VH lấy tên + bí danh người thân đang liên kết (tách tên/lời nhắn); sai chủ -> 404."""
+    params = {"glasses_device_id": world.glasses_id}
+    resp = await world.client.get("/api/v1/service/messages/contacts", params=params, headers=SVC)
+    assert resp.status_code == 200
+    assert resp.json()["data"]["contacts"] == [{"display_name": "Mẹ", "aliases": ["má"]}]
+
+    wrong = await world.client.get(
+        "/api/v1/service/messages/contacts",
+        params={**params, "user_id": "someone-else"},
+        headers=SVC,
+    )
+    assert wrong.status_code == 404
+    unauth = await world.client.get("/api/v1/service/messages/contacts", params=params)
+    assert unauth.status_code == 401
+
+
+async def test_contacts_hide_revoked_links(world: World) -> None:
+    """Link thu hồi không còn trong danh bạ VH thấy."""
+    await _sql(world, "UPDATE care_links SET status = 'revoked'")
+    resp = await world.client.get(
+        "/api/v1/service/messages/contacts",
+        params={"glasses_device_id": world.glasses_id},
+        headers=SVC,
+    )
+    assert resp.status_code == 200
+    assert resp.json()["data"]["contacts"] == []
