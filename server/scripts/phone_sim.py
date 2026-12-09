@@ -22,6 +22,9 @@ Kịch bản --scenario (JSON, mọi khoá tuỳ chọn, mặc định như bên
      "emergency_contact": "0903333333", "incoming_call": false, "geocode_fails": false,
      "capabilities": {"send_sms": false}}
 
+Nạp hoặc xoá hộp thư giả ngay khi đang chạy: PUT /inbox với
+X-Push-Token: sim và JSON {"messages": [...]} (tin mới nhất trước, cùng schema sms_read).
+
 Mọi report khớp byte-by-byte cấu trúc app Android dựng (mobile/.../actions/*Actions.kt); chú thích
 từng trường ghi nguồn Kotlin. Tên danh bạ chỉ so không phân biệt hoa/thường (app KHÔNG bỏ dấu).
 """
@@ -45,6 +48,14 @@ import httpx
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
+
+# Standalone execution may omit server/src from the module search path.
+_server_src = str(Path(__file__).resolve().parents[1] / "src")
+if _server_src not in sys.path:
+    sys.path.insert(0, _server_src)
+
+from app.schemas.service_results import SmsReadResult  # noqa: E402
 
 DEFAULT_SCENARIO: dict[str, Any] = {
     "contacts": {"mẹ": ["0901234567"], "Nam": ["0911111111", "0922222222"]},
@@ -272,7 +283,7 @@ class PhoneSim:
 
     def _set_stream(self, level: int) -> None:
         """AudioManager.setStreamVolume(STREAM_MUSIC, level*max/100) (MusicActions.kt)."""
-        self._stream = (level * STREAM_MAX) // 100
+        self._stream = (level * STREAM_MAX + 50) // 100
 
     def execute(self, action: str, p: dict[str, Any]) -> tuple[bool, dict[str, Any]]:  # noqa: C901, PLR0911, PLR0912, PLR0915
         """Trả (thành công?, result|error) đúng cái handler Kotlin tương ứng trả."""
@@ -301,10 +312,8 @@ class PhoneSim:
             if not (self.sc.get("capabilities") or {}).get("read_sms", True):
                 return self._err("SMS_READ_PERMISSION_DENIED", "READ_SMS permission not granted")
             try:
-                from app.schemas.service_results import SmsReadResult  # noqa: PLC0415
-
                 inbox = SmsReadResult.model_validate({"messages": self.sc.get("sms_messages", [])})
-            except ValueError:
+            except ValidationError:
                 return self._err("SMS_READ_FAILED", "Invalid simulated SMS inbox")
             return True, inbox.model_dump(mode="json", by_alias=True)
         if action == "contact_sms":  # CallActions.kt ContactSmsHandler
@@ -376,16 +385,22 @@ class PhoneSim:
             self._playing = False
             return True, {"playback_state": "stopped"}
         if action == "music_volume":  # MusicVolumeHandler: tuyệt đối 0..100 hoặc bước max/10
+            before = self._stream
             if "level" in p:
-                level = max(0, min(100, int(p["level"])))
-            elif "direction" in p:
-                step = max(STREAM_MAX // 10, 1)
-                delta = step if p.get("direction") == "up" else -step
-                level = (max(0, min(STREAM_MAX, self._stream + delta)) * 100) // STREAM_MAX
+                self._set_stream(max(0, min(100, int(p["level"]))))
+            elif p.get("direction") in ("up", "down"):
+                step = max((STREAM_MAX + 5) // 10, 1)
+                delta = step if p["direction"] == "up" else -step
+                self._stream = max(0, min(STREAM_MAX, before + delta))
             else:
                 return self._err("INVALID_VOLUME", "Either level or direction is required")
-            self._set_stream(level)
-            return True, {"volume_state": "changed", "level": level}
+            return True, {
+                "volume_state": "changed" if before != self._stream else "unchanged",
+                "level": (self._stream * 100 + STREAM_MAX // 2) // STREAM_MAX,
+                "before_step": before,
+                "after_step": self._stream,
+                "max_step": STREAM_MAX,
+            }
         if action == "navigation_start":  # NavigationActions.kt NavigationStartHandler
             place = self._resolve_place(p.get("destination"))
             if place is None:
@@ -480,6 +495,17 @@ def build_app(sim: PhoneSim) -> FastAPI:
             return JSONResponse({"error": "bad push token"}, status_code=403)
         sim.on_push(data)
         return JSONResponse({"ok": True})
+
+    @app.put("/inbox")
+    async def replace_inbox(request: Request) -> JSONResponse:
+        if request.headers.get("X-Push-Token") != "sim":
+            return JSONResponse({"error": "bad push token"}, status_code=403)
+        try:
+            inbox = SmsReadResult.model_validate_json(await request.body())
+        except ValidationError:
+            return JSONResponse({"error": "invalid SMS/app inbox"}, status_code=422)
+        sim.sc["sms_messages"] = inbox.model_dump(mode="json", by_alias=True)["messages"]
+        return JSONResponse({"count": len(inbox.messages)})
 
     @app.get("/health")
     async def health() -> dict[str, bool]:

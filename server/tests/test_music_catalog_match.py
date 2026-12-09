@@ -43,3 +43,29 @@ async def test_title_containing_cua_keeps_the_top_hit() -> None:
     tracks = [_track("top", "Anh Của Ngày Hôm Qua", "Sơn Tùng M-TP")]
 
     assert await _resolve("anh của ngày hôm qua", tracks, []) == "spotify:track:top"
+
+
+async def test_strict_match_rejects_an_unrelated_top_hit() -> None:
+    """A Spotify search result does not prove its title matches the command."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/token"):
+            return httpx.Response(200, json={"access_token": "t"})
+        return httpx.Response(
+            200,
+            json={
+                "tracks": {
+                    "items": [
+                        _track("wrong", "Mưa Bay", "Ca sĩ"),
+                        _track("right", "Lạc Trôi", "Sơn Tùng M-TP"),
+                    ]
+                }
+            },
+        )
+
+    settings = type("S", (), {"spotify_client_id": "id", "spotify_client_secret": SecretStr("s")})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        catalog = SpotifyCatalog(settings(), client)
+        assert await catalog.match_track_uri("Mưa bay nào đó") is None
+        assert await catalog.match_track_uri("Lạc Trôi của Sơn Tùng") == "spotify:track:right"
+        assert await catalog.match_track_uri("Lạc Trôi của ca sĩ khác") is None

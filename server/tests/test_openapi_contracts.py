@@ -12,6 +12,7 @@ from app.contract_api import create_device_contract_app, create_public_contract_
 PUBLIC_PATHS = {
     "/api/v1/service/ride/quote",
     "/api/v1/service/ride/confirm",
+    "/api/v1/service/music/match",
     "/api/v1/service/music/play",
     "/api/v1/service/music/stop",
     "/api/v1/service/music/volume",
@@ -61,6 +62,7 @@ def test_public_and_device_contract_paths_are_separated(test_app: FastAPI) -> No
         "/api/v1/requests/{request_id}",
         "/api/v1/service/ride/quote",
         "/api/v1/service/ride/confirm",
+        "/api/v1/service/music/match",
         "/api/v1/service/music/play",
         "/api/v1/service/music/stop",
         "/api/v1/service/music/volume",
@@ -143,11 +145,12 @@ def test_public_validation_uses_documented_400_and_never_exposes_422() -> None:
     """Document INVALID_REQUEST at HTTP 400 instead of FastAPI's default 422."""
     schema = create_public_contract_app().openapi()
 
-    for path_item in schema["paths"].values():
+    for path, path_item in schema["paths"].items():
         operation = next(iter(path_item.values()))
         assert "422" not in operation["responses"]
         if "post" in path_item:
-            assert set(operation["responses"]) == {"202", "400"}
+            success = "200" if path == "/api/v1/service/music/match" else "202"
+            assert set(operation["responses"]) == {success, "400"}
             example = operation["responses"]["400"]["content"]["application/json"]["example"]
             assert example["error"]["code"] == "INVALID_REQUEST"
 

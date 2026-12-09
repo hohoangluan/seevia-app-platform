@@ -212,3 +212,25 @@ async def test_sms_read_rejects_sender_filter(
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "INVALID_REQUEST"
     assert fake_service.calls == []
+
+
+async def test_music_match_is_authenticated_and_does_not_dispatch(
+    app: FastAPI, fake_service: FakeOperationService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Return a confirmed catalog URI without submitting an operation."""
+    from app.adapters.music_catalog import SpotifyCatalog  # noqa: PLC0415
+
+    async def match(_catalog: SpotifyCatalog, song: str) -> str | None:
+        return "spotify:track:exact" if song == "Lạc Trôi" else None
+
+    monkeypatch.setattr(SpotifyCatalog, "match_track_uri", match)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
+        path = "/api/v1/service/music/match"
+        assert (await http.post(path, json={"song": "Lạc Trôi"})).status_code == 401
+        found = await http.post(path, json={"song": "Lạc Trôi"}, headers=_AUTH)
+        assert found.status_code == 200
+        assert found.json()["data"] == {"spotify_uri": "spotify:track:exact"}
+        missing = await http.post(path, json={"song": "Không khớp"}, headers=_AUTH)
+        assert missing.status_code == 200
+        assert missing.json()["data"] == {"spotify_uri": None}
+    assert not fake_service.calls

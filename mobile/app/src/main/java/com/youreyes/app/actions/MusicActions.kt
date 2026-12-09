@@ -51,30 +51,46 @@ internal fun isSpotifyAuthFailure(detail: String): Boolean =
     detail.contains("authorization is required", ignoreCase = true) ||
         detail.contains("UserNotAuthorized", ignoreCase = true)
 
-/** `music_volume`: set an absolute level or step the media volume up/down by 10%. */
+/** Convert percentages once and apply relative changes in stream steps. */
+internal fun targetMusicStep(before: Int, max: Int, level: Int?, direction: String): Int? {
+    if (level != null) return (level.coerceIn(0, 100) * max + 50) / 100
+    val step = ((max + 5) / 10).coerceAtLeast(1)
+    val delta = when (direction) {
+        "up" -> step
+        "down" -> -step
+        else -> return null
+    }
+    return (before + delta).coerceIn(0, max)
+}
+
+/** `music_volume`: set a level and report the actual stream position. */
 class MusicVolumeHandler : ActionHandler {
     override fun execute(context: Context?, paramsJson: String): ActionExecutionResult {
         val json = runCatching { JSONObject(paramsJson) }.getOrElse {
             return failure("INVALID_VOLUME", "Invalid music_volume params: ${it.message}")
         }
+        val level = if (json.has("level")) json.optInt("level", 50) else null
+        val direction = json.optString("direction")
+        if (level == null && direction != "up" && direction != "down") {
+            return failure("INVALID_VOLUME", "Either level or a valid direction is required")
+        }
         val audio = context?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        val level = when {
-            json.has("level") -> json.optInt("level", 50).coerceIn(0, 100)
-            json.has("direction") && audio != null -> {
-                val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-                val step = (max / 10).coerceAtLeast(1)
-                val delta = if (json.optString("direction") == "up") step else -step
-                ((current + delta).coerceIn(0, max) * 100) / max
-            }
-            json.has("direction") -> return failure("VOLUME_CHANGE_FAILED", "AudioManager unavailable")
-            else -> return failure("INVALID_VOLUME", "Either level or direction is required")
-        }
-        audio?.let {
-            val max = it.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            it.setStreamVolume(AudioManager.STREAM_MUSIC, (level * max) / 100, AudioManager.FLAG_SHOW_UI)
-        }
-        return success("volume_state" to "changed", "level" to level)
+            ?: return failure("VOLUME_CHANGE_FAILED", "AudioManager unavailable")
+        val stream = AudioManager.STREAM_MUSIC
+        val max = audio.getStreamMaxVolume(stream)
+        if (max <= 0) return failure("VOLUME_CHANGE_FAILED", "Media stream has no available volume steps")
+        val before = audio.getStreamVolume(stream)
+        val target = targetMusicStep(before, max, level, direction)
+            ?: return failure("INVALID_VOLUME", "Either level or a valid direction is required")
+        if (target != before) audio.setStreamVolume(stream, target, AudioManager.FLAG_SHOW_UI)
+        val after = audio.getStreamVolume(stream)
+        return success(
+            "volume_state" to if (before != after) "changed" else "unchanged",
+            "level" to (after * 100 + max / 2) / max,
+            "before_step" to before,
+            "after_step" to after,
+            "max_step" to max,
+        )
     }
 }
 
@@ -111,7 +127,7 @@ class MusicPlayHandler : ActionHandler {
 
         // Raise the stream first: a track playing into a muted stream sounds like failure.
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        audio.setStreamVolume(AudioManager.STREAM_MUSIC, (volume * max) / 100, 0)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, (volume * max + 50) / 100, 0)
 
         fun playing(title: String?) = success(
             "track_id" to trackUri,

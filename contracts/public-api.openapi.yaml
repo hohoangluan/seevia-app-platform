@@ -67,6 +67,38 @@ paths:
                   details: {}
       security:
       - PublicBearerAuth: []
+  /api/v1/service/music/match:
+    post:
+      summary: Music Match
+      description: Describe the catalog lookup endpoint, which never dispatches an action.
+      operationId: music_match_api_v1_service_music_match_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MusicMatchRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse_MusicMatchData_'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: error
+                error:
+                  code: INVALID_REQUEST
+                  message: Invalid request
+                  details: {}
+      security:
+      - PublicBearerAuth: []
   /api/v1/service/music/play:
     post:
       summary: Music Play
@@ -938,6 +970,30 @@ components:
       - captured_at
       title: LocationGetResult
       description: Final result of a device location lookup.
+    MusicMatchData:
+      properties:
+        spotify_uri:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Spotify Uri
+      type: object
+      required:
+      - spotify_uri
+      title: MusicMatchData
+      description: Track URI when the catalog verified the title and requested artist.
+    MusicMatchRequest:
+      properties:
+        song:
+          type: string
+          maxLength: 200
+          title: Song
+      additionalProperties: false
+      type: object
+      required:
+      - song
+      title: MusicMatchRequest
+      description: Look up a song without dispatching a playback operation.
     MusicPlayRequest:
       properties:
         device_id:
@@ -1057,11 +1113,33 @@ components:
       properties:
         volume_state:
           type: string
-          const: changed
+          enum:
+          - changed
+          - unchanged
           title: Volume State
         level:
           type: integer
+          maximum: 100.0
+          minimum: 0.0
           title: Level
+        before_step:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Before Step
+        after_step:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: After Step
+        max_step:
+          anyOf:
+          - type: integer
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Max Step
       additionalProperties: false
       type: object
       required:
@@ -1201,6 +1279,20 @@ components:
       required:
       - data
       title: OkResponse[GlassesContactsData]
+    OkResponse_MusicMatchData_:
+      properties:
+        status:
+          type: string
+          const: ok
+          title: Status
+          default: ok
+        data:
+          $ref: '#/components/schemas/MusicMatchData'
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: OkResponse[MusicMatchData]
     OkResponse_RequestStatusData_ActionResult__:
       properties:
         status:

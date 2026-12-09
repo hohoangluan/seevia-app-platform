@@ -78,11 +78,8 @@ class ActionRegistryTest {
     }
 
     @Test
-    fun `music volume with an absolute level returns contract fields`() {
-        val result = registry.getHandler("music_volume").execute(null, """{"level":175}""")
-        val data = (result as ActionExecutionResult.Success).resultData
-        assertEquals("changed", data["volume_state"])
-        assertEquals(100, data["level"])
+    fun `music volume requires a device even for an absolute level`() {
+        assertEquals("VOLUME_CHANGE_FAILED", errorCode("music_volume", """{"level":175}"""))
     }
 
     @Test
