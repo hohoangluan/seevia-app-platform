@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.common import Latitude, Longitude, TrimmedNonEmptyStr
+from app.schemas.phone_contacts import NumberTail
 
 
 class ServiceRequest(BaseModel):
@@ -139,6 +140,7 @@ class ContactCallRequest(ServiceRequest):
 
     name: TrimmedNonEmptyStr
     contact_id: str | None = None
+    number_tail: NumberTail | None = None
 
 
 class ContactSmsRequest(ServiceRequest):
@@ -146,6 +148,7 @@ class ContactSmsRequest(ServiceRequest):
 
     name: TrimmedNonEmptyStr
     text: Annotated[TrimmedNonEmptyStr, Field(max_length=320)]
+    number_tail: NumberTail | None = None
 
 
 class SmsReadRequest(ServiceRequest):

@@ -25,6 +25,7 @@ from app.models.enums import (
 from app.models.glasses_device import GlassesDevice
 from app.models.message import Message
 from app.models.operation import Operation as OperationRecord
+from app.models.phone_contacts import PhoneContacts
 from app.models.session import Session
 from app.models.support_ticket import SupportTicket
 from app.models.usage import (
@@ -67,6 +68,7 @@ __all__ = [
     "MessageDirection",
     "Operation",
     "OperationRecord",
+    "PhoneContacts",
     "RequestState",
     "Session",
     "SupportTicket",

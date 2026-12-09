@@ -239,14 +239,18 @@ class EmergencyCallHandler : ActionHandler {
 /** `contact_call`: call exactly one contact whose name matches. */
 class ContactCallHandler : ActionHandler {
     override fun execute(context: Context?, paramsJson: String): ActionExecutionResult {
-        val name = runCatching { JSONObject(paramsJson).optString("name") }.getOrDefault("").trim()
+        val params = runCatching { JSONObject(paramsJson) }.getOrNull()
+        val name = params?.optString("name").orEmpty().trim()
         if (name.isEmpty()) return failure("CONTACT_NOT_FOUND", "Contact name must not be empty")
         if (context == null) return failure("CALL_FAILED", "No context available")
         if (!hasPermission(context, Manifest.permission.READ_CONTACTS)) {
             return failure("CONTACT_PERMISSION_DENIED", "READ_CONTACTS permission not granted")
         }
 
-        val matches = ContactLookup.findByName(context, name)
+        val tail = params?.optString("number_tail").orEmpty()
+        val matches = ContactLookup.findByName(context, name).filter {
+            tail.isEmpty() || ContactLookup.maskPhoneNumber(it.phoneNumber) == tail
+        }
         if (matches.isEmpty()) return failure("CONTACT_NOT_FOUND", "No contact matched '$name'")
         if (matches.size > 1) {
             return failure(
@@ -290,7 +294,10 @@ class ContactSmsHandler : ActionHandler {
             return failure("CONTACT_PERMISSION_DENIED", "READ_CONTACTS permission not granted")
         }
 
-        val matches = ContactLookup.findByName(context, name)
+        val tail = params?.optString("number_tail").orEmpty()
+        val matches = ContactLookup.findByName(context, name).filter {
+            tail.isEmpty() || ContactLookup.maskPhoneNumber(it.phoneNumber) == tail
+        }
         if (matches.isEmpty()) return failure("CONTACT_NOT_FOUND", "No contact matched '$name'")
         if (matches.size > 1) {
             return failure(

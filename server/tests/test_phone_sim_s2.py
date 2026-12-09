@@ -1,8 +1,9 @@
 """Phone simulator coverage for the local inbox and media stream."""
 
+import json
 from pathlib import Path
 
-from httpx import ASGITransport, AsyncClient
+from httpx import ASGITransport, AsyncClient, MockTransport, Request, Response
 from scripts.phone_sim import DEFAULT_SCENARIO, PhoneSim, build_app
 
 
@@ -74,3 +75,55 @@ async def test_load_sms_and_app_notifications_into_running_sim(tmp_path: Path) -
             assert sim.execute("sms_read", {}) == (True, {"messages": []})
     finally:
         await sim._http.aclose()  # noqa: SLF001
+
+
+async def test_contacts_update_only_sends_masked_metadata_and_tail_disambiguates(
+    tmp_path: Path,
+) -> None:
+    """The simulator uploads once per hash and selects only an exact name and tail."""
+    seen = []
+
+    def receive(request: Request) -> Response:
+        assert request.method == "PUT"
+        assert request.url.path == "/api/v1/device/contacts"
+        seen.append(json.loads(request.content))
+        return Response(200, json={"status": "ok"})
+
+    sim = PhoneSim(
+        app_url="http://test",
+        token="fixture",
+        user_id="u",
+        device_id="d",
+        scenario=dict(DEFAULT_SCENARIO),
+        log_path=tmp_path / "phone.jsonl",
+    )
+    await sim._http.aclose()  # noqa: SLF001
+    async with AsyncClient(transport=MockTransport(receive), base_url="http://test") as app:
+        sim._http = app  # noqa: SLF001
+        async with AsyncClient(
+            transport=ASGITransport(app=build_app(sim)), base_url="http://sim"
+        ) as client:
+            book = {"Nam": ["0911111123", "0922222456"], "em iu": ["0900000101"]}
+            headers = {"X-Push-Token": "sim"}
+            assert (await client.put("/contacts", json=book)).status_code == 403
+            assert (await client.put("/contacts", json=book, headers=headers)).status_code == 200
+            assert (await client.put("/contacts", json=book, headers=headers)).status_code == 200
+            assert len(seen) == 1
+            assert seen[0]["contacts"] == [
+                {"name": "Nam", "number_tails": ["***123", "***456"]},
+                {"name": "em iu", "number_tails": ["***101"]},
+            ]
+            assert "0911111123" not in json.dumps(seen)
+            assert sim.execute("contact_call", {"name": "em yêu"})[0] is False
+            assert (
+                sim.execute("contact_call", {"name": "Nam"})[1]["code"] == "MULTIPLE_CONTACTS_FOUND"
+            )
+            ok, result = sim.execute("contact_call", {"name": "Nam", "number_tail": "***456"})
+            assert ok
+            assert result["phone_number"] == "***456"
+            assert (
+                await client.put("/contacts", json={"Anh Bình": ["0900000107"]}, headers=headers)
+            ).status_code == 200
+            assert len(seen) == 2
+            assert seen[1]["hash"] != seen[0]["hash"]
+            assert sim.execute("contact_call", {"name": "Anh Bình"})[0] is True

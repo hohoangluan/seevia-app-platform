@@ -44,8 +44,8 @@ union đã được contract nêu rõ.
 | `POST /api/v1/service/navigation/start` | `navigation_start` | `navigation_start` | 90s | `destination:{address?:string,lat?:number,lng?:number}`; address khi không gửi coordinates, lat/lng phải đi cùng nhau; travel mode cố định `walking` | `{navigation_id:string,navigation_state:"navigating",travel_mode:"walking",destination:{address:string|null,lat:number,lng:number}}` | `CURRENT_LOCATION_UNAVAILABLE`, `INVALID_DESTINATION`, `LOCATION_PERMISSION_DENIED`, `NAVIGATION_PROVIDER_ERROR`, `NAVIGATION_START_FAILED` | `D-07`, `D-11` |
 | `POST /api/v1/service/navigation/stop` | `navigation_stop` | `navigation_stop` | 45s | `navigation_id:string` | `{navigation_id:string,navigation_state:"stopped"}` | `NAVIGATION_NOT_FOUND`, `NAVIGATION_ALREADY_STOPPED`, `NAVIGATION_STOP_FAILED` | `D-07` |
 | `POST /api/v1/service/emergency/call` | `emergency_call` | `emergency_call` | 21m; demo clock rút ngắn | Không có trường riêng | `{emergency_state:enum (chưa liệt kê; example "completed"),attempt:integer,answered:boolean,cycle:"calling_5min"/"paused_10min"/"stopped",contact:string (masked),sms_sent:boolean}` | `EMERGENCY_CONTACT_NOT_CONFIGURED`, `CURRENT_LOCATION_UNAVAILABLE`, `CALL_PERMISSION_DENIED`, `SMS_PERMISSION_DENIED`, `CALL_FAILED`, `SMS_FAILED` | `D-07`, `D-08` |
-| `POST /api/v1/service/contact/call` | `contact_call` | `contact_call` | 60s | `name:string` không rỗng | `{call_state:"calling",contact_name:string,phone_number:string (masked)}` | `CONTACT_NOT_FOUND`, `MULTIPLE_CONTACTS_FOUND`, `CONTACT_PERMISSION_DENIED`, `CALL_PERMISSION_DENIED`, `CALL_FAILED`; `MULTIPLE_CONTACTS_FOUND.details={candidates:[{name,phone_number(masked)}]}` | `D-07` |
-| `POST /api/v1/service/contact/sms` | `contact_sms` | `contact_sms` | 60s | `name:string` không rỗng, `text:string` không rỗng (≤320 ký tự) | `{contact_name:string,sms_sent:true}` | `CONTACT_NOT_FOUND`, `MULTIPLE_CONTACTS_FOUND`, `CONTACT_PERMISSION_DENIED`, `SMS_PERMISSION_DENIED`, `SMS_SEND_FAILED`; `MULTIPLE_CONTACTS_FOUND.details={candidates:[{name,phone_number(masked)}]}` | `D-07` |
+| `POST /api/v1/service/contact/call` | `contact_call` | `contact_call` | 60s | `name:string` không rỗng, `number_tail` tuỳ chọn (ví dụ `***123`) | `{call_state:"calling",contact_name:string,phone_number:string (masked)}` | `CONTACT_NOT_FOUND`, `MULTIPLE_CONTACTS_FOUND`, `CONTACT_PERMISSION_DENIED`, `CALL_PERMISSION_DENIED`, `CALL_FAILED`; `MULTIPLE_CONTACTS_FOUND.details={candidates:[{name,phone_number(masked)}]}` | `D-07` |
+| `POST /api/v1/service/contact/sms` | `contact_sms` | `contact_sms` | 60s | `name:string` không rỗng, `text:string` không rỗng (≤320 ký tự), `number_tail` tuỳ chọn | `{contact_name:string,sms_sent:true}` | `CONTACT_NOT_FOUND`, `MULTIPLE_CONTACTS_FOUND`, `CONTACT_PERMISSION_DENIED`, `SMS_PERMISSION_DENIED`, `SMS_SEND_FAILED`; `MULTIPLE_CONTACTS_FOUND.details={candidates:[{name,phone_number(masked)}]}` | `D-07` |
 | `POST /api/v1/service/messages/sms/read` | `sms_read` | `sms_read` | 20s | Chỉ `device_id` và `request_id` | `{messages:[{id:string,from:string,text:string,received_at:datetime UTC}]}`, gộp SMS và thông báo ứng dụng, tối đa 20 tin mới nhất trước. Trường tùy chọn: `app`, `title`, `group`, `number_tail` | `SMS_READ_PERMISSION_DENIED`, `SMS_READ_FAILED` | — |
 | `POST /api/v1/service/location/get` | `location_get` | `location_get` | 30s | Chỉ các trường `common` | `{lat,lng,address,captured_at}` | `LOCATION_PERMISSION_DENIED`, `CURRENT_LOCATION_UNAVAILABLE` | — |
 | `POST /api/v1/service/capabilities` | `capabilities_get` | `capabilities_get` | 30s | Chỉ các trường `common` | `{capabilities:{...}}` (xem [API cho VH](../docs/external-client-api.md#611-post-apiv1servicecapabilities--quyền-và-cài-đặt-trên-điện-thoại)) | — | — |
@@ -60,6 +60,18 @@ union đã được contract nêu rõ.
 
 Gọi, SMS và SOS qua SIM sử dụng các action điện thoại trong bảng trên. `call/answer` và
 `call/reject` là các action cho cuộc gọi SIM đến.
+
+## Danh bạ SIM của điện thoại chủ kính
+
+| Endpoint | Xác thực | Hợp đồng |
+|---|---|---|
+| `PUT /api/v1/device/contacts` | Device Bearer | `{user_id,device_id,contacts:[{name,number_tails:["***123"]}],hash}`. Hash SHA-256 hex của danh sách ổn định. Chỉ nhận điện thoại active thuộc user. `200 {status:"ok",data:{synced_at,hash}}` kể cả gửi lại cùng hash. Body sai 400. Sai chủ hoặc thiết bị 404. |
+| `GET /api/v1/service/phone-contacts` | Public Bearer, `calls:manage` | Query `glasses_device_id`, `known_hash` tuỳ chọn. `200 {status:"ok",data:{contacts,synced_at,hash}}` chỉ theo bản ghép kính active. Chưa đồng bộ: cả ba trường null. Cùng hash: `contacts:null`. Danh bạ đã đồng bộ nhưng rỗng: `contacts:[]`. Kính chưa ghép 404. |
+| `POST /api/v1/service/phone-contacts/sync` | Public Bearer, `calls:manage` | Query `glasses_device_id`. Gửi FCM data `{action:"contacts_sync",known_hash}` đến điện thoại active (hash rỗng khi chưa có bản). `200 {status:"ok",data:{requested:true}}` xác nhận gửi thông báo. Thiếu ghép hoặc thiếu điện thoại 404. Gửi thất bại 503. |
+
+Tên và đuôi ba số được mã hoá với `FIELD_ENCRYPTION_KEY`. Với lệnh gọi/SMS, điện thoại luôn tra
+tên đúng như đã lưu, sau đó lọc theo `number_tail` nếu có. Đuôi vẫn trùng thì yêu cầu chọn lại.
+Mã SIM hết đổ chuông `NO_INCOMING_CALL` của Android cũ và `NO_RINGING_CALL` của mô phỏng có cùng ý nghĩa.
 
 ## Public Status và Internal Device API
 

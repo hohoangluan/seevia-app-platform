@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.messaging.FirebaseMessaging
 import com.youreyes.app.BuildConfig
+import com.youreyes.app.contacts.ContactsSync
 import com.youreyes.app.core.AppConfig
 import com.youreyes.app.voice.AppVoiceEnv
 import com.youreyes.app.voice.GlassesBrief
@@ -136,6 +137,7 @@ class OverviewViewModel(application: Application) : AndroidViewModel(application
                         .putString(AppConfig.KEY_EMERGENCY_CONTACT, state.emergencyContact.trim())
                         .apply()
 
+                    ContactsSync.enqueue(getApplication<Application>())
                     linkDemoGlassesIfConfigured(state.serverUrl.trimEnd('/'), state.bearerToken, state.userId.trim())
 
                     _uiState.update {

@@ -80,6 +80,8 @@ External API Client chỉ sử dụng các endpoint dưới đây.
 | `POST /api/v1/service/contact/sms` | Tên liên hệ, nội dung | Trạng thái gửi SMS qua SIM |
 | `POST /api/v1/service/messages/sms/read` | `device_id`, `request_id` | SMS và tin ứng dụng gần đây |
 | `GET /api/v1/service/messages/contacts` | `glasses_device_id`, `user_id` tùy chọn | Tên và alias care link đang hoạt động |
+| `GET /api/v1/service/phone-contacts` | `glasses_device_id`, `known_hash` tuỳ chọn | Danh sách tên hiển thị và đuôi ba số đã che của điện thoại chủ kính |
+| `POST /api/v1/service/phone-contacts/sync` | `glasses_device_id` | Yêu cầu điện thoại đối chiếu hash và đồng bộ |
 | `GET /api/v1/requests/{request_id}` | `request_id` | Trạng thái và kết quả cuối |
 
 ## 4. Phạm vi
@@ -103,7 +105,7 @@ External API Client chỉ sử dụng các endpoint dưới đây.
 - Kính và mọi giao tiếp liên quan đến kính.
 - Business orchestration.
 - Tích hợp provider trực tiếp trên App Communication Server.
-- Xử lý dữ liệu danh bạ, vị trí, cuộc gọi, SMS và phát nhạc trên server.
+- Chọn người nhận, xử lý cuộc gọi/SMS, vị trí và phát nhạc trên server.
 - Hệ thống turn-by-turn riêng, TTS chỉ đường và WebSocket chỉ dẫn.
 
 ## 5. Kiến trúc tổng thể

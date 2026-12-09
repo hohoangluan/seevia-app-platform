@@ -107,11 +107,9 @@ object IncomingCallMonitor {
         synchronized(lock) {
             ringing = false
             rawIncomingNumber = null
-            if (state == TelephonyManager.CALL_STATE_IDLE) {
-                callGeneration++
-                if (incomingSent) sendEvent("call_ended", null)
-                incomingSent = false
-            }
+            callGeneration++
+            if (incomingSent) sendEvent("call_ended", null)
+            incomingSent = false
         }
     }
 

@@ -22,6 +22,10 @@ Kịch bản --scenario (JSON, mọi khoá tuỳ chọn, mặc định như bên
      "emergency_contact": "0903333333", "incoming_call": false, "geocode_fails": false,
      "capabilities": {"send_sms": false}}
 
+Sau khi đăng ký, danh bạ được đồng bộ lên AB. Khi đang chạy, PUT /contacts nhận
+{"Tên": ["số giả"]} để thay danh bạ và đồng bộ. PUT /ringing nhận {"ringing": true}
+để giả lập chuông SIM. Hai endpoint dùng X-Push-Token: sim.
+
 Nạp hoặc xoá hộp thư giả ngay khi đang chạy: PUT /inbox với
 X-Push-Token: sim và JSON {"messages": [...]} (tin mới nhất trước, cùng schema sms_read).
 
@@ -34,6 +38,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import hashlib
 import json
 import os
 import random
@@ -48,7 +53,7 @@ import httpx
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 # Standalone execution may omit server/src from the module search path.
 _server_src = str(Path(__file__).resolve().parents[1] / "src")
@@ -150,6 +155,8 @@ class PhoneSim:
         self._playing = False
         self._seen: set[str] = set()
         self._counter = 0
+        self._contacts_lock = asyncio.Lock()
+        self._contacts_hash: str | None = None
 
     def log(self, event: str, **fields: Any) -> None:
         """Ghi một dòng JSONL (lệnh nhận / báo cáo gửi đi)."""
@@ -175,8 +182,60 @@ class PhoneSim:
         )
         resp.raise_for_status()
 
+    def contact_snapshot(self) -> tuple[list[dict[str, Any]], str]:
+        """Build the same masked metadata as Android, with an order-independent hash."""
+        contacts = [
+            {
+                "name": name.strip(),
+                "number_tails": sorted(
+                    _mask(number)
+                    for number in set(map(_digits, numbers))
+                    if len(number) >= 3  # noqa: PLR2004
+                )[:100],
+            }
+            for name, numbers in sorted(self.sc["contacts"].items())
+            if 0 < len(name.strip()) <= 160 and sum(c.isdecimal() for c in name) < 5  # noqa: PLR2004
+        ][:10_000]
+        encoded = json.dumps(contacts, ensure_ascii=False, separators=(",", ":")).encode()
+        return contacts, hashlib.sha256(encoded).hexdigest()
+
+    async def sync_contacts(self, known_hash: str | None = None) -> None:
+        """Send a changed snapshot of the simulated contacts to AB."""
+        async with self._contacts_lock:
+            contacts, digest = self.contact_snapshot()
+            if digest == (self._contacts_hash if known_hash is None else known_hash):
+                return
+            response = await self._http.put(
+                "/api/v1/device/contacts",
+                json={
+                    "user_id": self.user_id,
+                    "device_id": self.device_id,
+                    "contacts": contacts,
+                    "hash": digest,
+                },
+            )
+            response.raise_for_status()
+            self._contacts_hash = digest
+            self.log("contacts_sync", count=len(contacts))
+
+    async def replace_contacts(self, contacts: dict[str, list[str]]) -> None:
+        """Replace the simulator's local address book, then sync the masked view."""
+        self.sc["contacts"] = contacts
+        await self.sync_contacts()
+
+    async def _sync_after_push(self, known_hash: str | None) -> None:
+        try:
+            await self.sync_contacts(known_hash)
+        except httpx.HTTPError as exc:
+            self.log("contacts_sync_failed", error=type(exc).__name__)
+
     def on_push(self, data: dict[str, str]) -> None:
         """Nhận một lệnh: ghi log rồi lên lịch báo cáo (trùng request_id thì bỏ qua)."""
+        if data.get("action") == "contacts_sync":
+            task = asyncio.create_task(self._sync_after_push(data.get("known_hash")))
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
+            return
         rid = data.get("request_id", "")
         dup = rid in self._seen
         self._seen.add(rid)
@@ -295,6 +354,8 @@ class PhoneSim:
             if not name:
                 return self._err("CONTACT_NOT_FOUND", "Contact name must not be empty")
             matches = self._find_contacts(name)
+            if tail := p.get("number_tail"):
+                matches = [(nm, number) for nm, number in matches if _mask(number) == tail]
             if not matches:
                 return self._err("CONTACT_NOT_FOUND", f"No contact matched '{name}'")
             if len(matches) > 1:
@@ -324,6 +385,8 @@ class PhoneSim:
             if not text:
                 return self._err("SMS_SEND_FAILED", "SMS text must not be empty")
             matches = self._find_contacts(name)
+            if tail := p.get("number_tail"):
+                matches = [(nm, number) for nm, number in matches if _mask(number) == tail]
             if not matches:
                 return self._err("CONTACT_NOT_FOUND", f"No contact matched '{name}'")
             if len(matches) > 1:
@@ -476,7 +539,8 @@ class PhoneSim:
         if action in ("call_answer", "call_reject"):  # CallActions.kt ringingCall + handlers
             if not self.sc.get("incoming_call"):
                 verb = "answer" if action == "call_answer" else "reject"
-                return self._err("NO_INCOMING_CALL", f"No ringing call is available to {verb}")
+                return self._err("NO_RINGING_CALL", f"No ringing call is available to {verb}")
+            self.sc["incoming_call"] = False
             return True, {"call_state": "answered" if action == "call_answer" else "rejected"}
         # ActionHandler.kt ActionRegistry.getHandler
         return self._err(
@@ -507,11 +571,52 @@ def build_app(sim: PhoneSim) -> FastAPI:
         sim.sc["sms_messages"] = inbox.model_dump(mode="json", by_alias=True)["messages"]
         return JSONResponse({"count": len(inbox.messages)})
 
+    _mount_test_controls(app, sim)
+
     @app.get("/health")
     async def health() -> dict[str, bool]:
         return {"ok": True}
 
     return app
+
+
+def _mount_test_controls(app: FastAPI, sim: PhoneSim) -> None:
+    """Expose test-only controls for the local address book and SIM ring state."""
+
+    @app.put("/contacts")
+    async def replace_contacts(request: Request) -> JSONResponse:
+        if request.headers.get("X-Push-Token") != "sim":
+            return JSONResponse({"error": "bad push token"}, status_code=403)
+        try:
+            contacts = TypeAdapter(dict[str, list[str]]).validate_json(await request.body())
+            await sim.replace_contacts(contacts)
+        except ValidationError:
+            return JSONResponse({"error": "invalid simulated address book"}, status_code=422)
+        except httpx.HTTPError:
+            return JSONResponse({"error": "address book sync failed"}, status_code=502)
+        return JSONResponse({"count": len(contacts)})
+
+    @app.put("/ringing")
+    async def set_ringing(request: Request) -> JSONResponse:
+        if request.headers.get("X-Push-Token") != "sim":
+            return JSONResponse({"error": "bad push token"}, status_code=403)
+        data = await request.json()
+        if not isinstance(data, dict) or not isinstance(data.get("ringing"), bool):
+            return JSONResponse({"error": "invalid simulated ring state"}, status_code=422)
+        sim.sc["incoming_call"] = data["ringing"]
+        return JSONResponse({"ok": True})
+
+
+async def _register_sim(sim: PhoneSim, args: argparse.Namespace) -> None:
+    await sim.register()
+    if not args.no_contacts_sync:
+        try:
+            await sim.sync_contacts()
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code != 404:  # noqa: PLR2004
+                raise
+    if args.glasses_id:
+        await sim.link_glasses(args.glasses_id)
 
 
 async def _main(args: argparse.Namespace) -> int:
@@ -541,9 +646,7 @@ async def _main(args: argparse.Namespace) -> int:
         await asyncio.sleep(0.05)
     for attempt in range(20):
         try:
-            await sim.register()
-            if args.glasses_id:
-                await sim.link_glasses(args.glasses_id)
+            await _register_sim(sim, args)
             break
         except httpx.HTTPError as exc:
             if attempt == 19:  # noqa: PLR2004
@@ -568,6 +671,7 @@ def main() -> None:
     ap.add_argument("--device-id", default="phone-sim-1")
     ap.add_argument("--glasses-id", default=None, help="nếu đặt: ghép kính này với user-id")
     ap.add_argument("--scenario", default=None)
+    ap.add_argument("--no-contacts-sync", action="store_true", help="giả lập danh bạ chưa đồng bộ")
     ap.add_argument("--log", default="phone_sim_log.jsonl")
     ap.add_argument("--capture-dir", default=None, help="lưu payload webhook thô: <action>.json")
     ap.add_argument("--env-file", default=str(_DEFAULT_ENV))

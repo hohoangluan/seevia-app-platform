@@ -23,6 +23,8 @@ PUBLIC_PATHS = {
     "/api/v1/service/contact/sms",
     "/api/v1/service/messages/sms/read",
     "/api/v1/service/messages/contacts",
+    "/api/v1/service/phone-contacts",
+    "/api/v1/service/phone-contacts/sync",
     "/api/v1/service/location/get",
     "/api/v1/service/capabilities",
     "/api/v1/service/call/answer",
@@ -33,6 +35,7 @@ DEVICE_PATHS = {
     "/api/v1/device/register",
     "/api/v1/device/report",
     "/api/v1/device/event",
+    "/api/v1/device/contacts",
     "/api/v1/device/glasses/link",
     "/api/v1/device/glasses/unlink",
 }
@@ -44,7 +47,7 @@ def operations(schema: dict[str, Any]) -> list[dict[str, Any]]:
         operation
         for path_item in schema["paths"].values()
         for method, operation in path_item.items()
-        if method in {"get", "post"}
+        if method in {"get", "post", "put"}
     ]
 
 
@@ -79,6 +82,7 @@ def test_public_and_device_contract_paths_are_separated(test_app: FastAPI) -> No
         "/api/v1/device/register",
         "/api/v1/device/report",
         "/api/v1/device/event",
+        "/api/v1/device/contacts",
         "/api/v1/device/glasses/link",
         "/api/v1/device/glasses/unlink",
         "/api/v1/device/link",
@@ -93,6 +97,8 @@ def test_public_and_device_contract_paths_are_separated(test_app: FastAPI) -> No
         "/api/v1/care/{link_id}/accept",
         "/api/v1/care/{link_id}",
         "/api/v1/service/messages/contacts",
+        "/api/v1/service/phone-contacts",
+        "/api/v1/service/phone-contacts/sync",
         "/api/v1/usage/events",
         "/api/v1/admin/auth/login",
         "/api/v1/admin/auth/logout",
@@ -149,7 +155,11 @@ def test_public_validation_uses_documented_400_and_never_exposes_422() -> None:
         operation = next(iter(path_item.values()))
         assert "422" not in operation["responses"]
         if "post" in path_item:
-            success = "200" if path == "/api/v1/service/music/match" else "202"
+            success = (
+                "200"
+                if path in {"/api/v1/service/music/match", "/api/v1/service/phone-contacts/sync"}
+                else "202"
+            )
             assert set(operation["responses"]) == {success, "400"}
             example = operation["responses"]["400"]["content"]["application/json"]["example"]
             assert example["error"]["code"] == "INVALID_REQUEST"

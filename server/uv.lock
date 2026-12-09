@@ -53,6 +53,7 @@ source = { editable = "." }
 dependencies = [
     { name = "alembic" },
     { name = "asyncpg" },
+    { name = "cryptography" },
     { name = "fastapi" },
     { name = "firebase-admin" },
     { name = "pydantic-settings" },
@@ -75,6 +76,7 @@ dev = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.14.0,<2.0.0" },
     { name = "asyncpg", specifier = ">=0.30.0,<1.0.0" },
+    { name = "cryptography", specifier = ">=42" },
     { name = "fastapi", specifier = ">=0.115.0,<1.0.0" },
     { name = "firebase-admin", specifier = ">=6.5.0,<7.0.0" },
     { name = "pydantic-settings", specifier = ">=2.7.0,<3.0.0" },

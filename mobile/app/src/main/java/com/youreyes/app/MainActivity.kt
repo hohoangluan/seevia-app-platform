@@ -1,6 +1,7 @@
 package com.youreyes.app
 
 import android.Manifest
+import com.youreyes.app.contacts.ContactsSync
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
@@ -37,6 +38,8 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestMultiplePermissions()
     ) { _ ->
         IncomingCallMonitor.start(applicationContext)
+        ContactsSync.observe(applicationContext)
+        ContactsSync.enqueue(applicationContext)
         checkAndRequestBackgroundLocation()
     }
 
@@ -98,6 +101,12 @@ class MainActivity : ComponentActivity() {
                 AppRoot(requestedRoute = requestedRoute, onRouteHandled = { requestedRoute = null })
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ContactsSync.observe(applicationContext)
+        ContactsSync.enqueue(applicationContext)
     }
 
     override fun onNewIntent(intent: Intent) {
