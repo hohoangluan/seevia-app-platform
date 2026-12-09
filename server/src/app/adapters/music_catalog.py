@@ -7,6 +7,7 @@ Without credentials, or when Spotify is unreachable, it falls back to a
 from __future__ import annotations
 
 import logging
+import time
 from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import quote
 
@@ -25,6 +26,13 @@ _CACHE_LIMIT: Final = 500
 # Process-wide cache of successful lookups, keyed by the normalized song text.
 _uri_cache: dict[str, str] = {}
 _match_cache: dict[str, str] = {}
+# Client-credentials token per client id: (token, monotonic expiry); saves a round trip.
+_token_cache: dict[str, tuple[str, float]] = {}
+_TOKEN_MARGIN_SECONDS: Final = 60.0
+
+
+def _now() -> float:
+    return time.monotonic()
 
 
 def search_uri(song: str) -> str:
@@ -93,6 +101,25 @@ class SpotifyCatalog:
             _match_cache[key] = uri
         return uri
 
+    async def _access_token(self, client: httpx.AsyncClient) -> str | None:
+        cached = _token_cache.get(self._client_id)
+        if cached is not None and _now() < cached[1]:
+            return cached[0]
+        response = await client.post(
+            _TOKEN_URL,
+            data={"grant_type": "client_credentials"},
+            auth=(self._client_id, self._client_secret),
+        )
+        response.raise_for_status()
+        body = response.json()
+        token = body.get("access_token")
+        if not token:
+            return None
+        lifetime = float(body.get("expires_in") or 3600)
+        expires = _now() + max(lifetime - _TOKEN_MARGIN_SECONDS, 0.0)
+        _token_cache[self._client_id] = (str(token), expires)
+        return str(token)
+
     async def _search(self, query: str, *, strict: bool = False) -> str | None:
         # Vietnamese "<title> của <artist>": the connective skews Spotify's ranking
         # towards covers, so search without it and prefer that artist's track.
@@ -102,13 +129,7 @@ class SpotifyCatalog:
         title, artist = (head.strip(), tail.strip()) if found else (query, "")
         client = self._client or httpx.AsyncClient(timeout=_TIMEOUT_SECONDS)
         try:
-            token_response = await client.post(
-                _TOKEN_URL,
-                data={"grant_type": "client_credentials"},
-                auth=(self._client_id, self._client_secret),
-            )
-            token_response.raise_for_status()
-            token = token_response.json().get("access_token")
+            token = await self._access_token(client)
             if not token:
                 return None
 
@@ -117,6 +138,8 @@ class SpotifyCatalog:
                 params={"q": f"{title} {artist}".strip(), "type": "track", "limit": 10},
                 headers={"Authorization": f"Bearer {token}"},
             )
+            if search_response.status_code == httpx.codes.UNAUTHORIZED:
+                _token_cache.pop(self._client_id, None)
             search_response.raise_for_status()
             tracks = search_response.json().get("tracks", {}).get("items", [])
         finally:
