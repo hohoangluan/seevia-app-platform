@@ -5,26 +5,59 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Annotated, Literal
 from uuid import UUID  # noqa: TC003
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.calls import Calls, Wake  # noqa: TC001
-from app.api.messages import Messages  # noqa: TC001
-from app.auth import UserPrincipal, require_user_session
+from app.auth import UserPrincipal, require_public_scope, require_user_session
+from app.config import PublicApiScope
 from app.database import get_db_session
 from app.repositories.care_link import CareLinkRepository
+from app.repositories.glasses_device import GlassesDeviceRepository
 from app.repositories.user import UserRepository
-from app.schemas.care import CareInviteRequest, CareLinkData, CareLinksData, CareUpdateRequest
-from app.schemas.common import OkResponse
+from app.schemas.care import (
+    CareInviteRequest,
+    CareLinkData,
+    CareLinksData,
+    CareUpdateRequest,
+    GlassesContactData,
+    GlassesContactsData,
+)
+from app.schemas.common import OkResponse, TrimmedNonEmptyStr
 from app.services import care as care_service
 
 if TYPE_CHECKING:
     from app.models.care_link import CareLink
 
 router = APIRouter(prefix="/api/v1/care", tags=["care"])
+service_router = APIRouter(
+    tags=["care"], dependencies=[Depends(require_public_scope(PublicApiScope.CALLS_MANAGE))]
+)
 
 Principal = Annotated[UserPrincipal, Depends(require_user_session)]
 Session = Annotated[AsyncSession, Depends(get_db_session)]
+
+
+@service_router.get("/messages/contacts", response_model=OkResponse[GlassesContactsData])
+async def list_contacts(
+    glasses_device_id: Annotated[TrimmedNonEmptyStr, Query()],
+    session: Session,
+    user_id: Annotated[TrimmedNonEmptyStr | None, Query()] = None,
+) -> OkResponse[GlassesContactsData]:
+    """List the paired owner's active care contacts by priority."""
+    links = await care_service.contacts_for_glasses(
+        CareLinkRepository(session),
+        GlassesDeviceRepository(session),
+        glasses_device_id=glasses_device_id,
+        user_id=user_id,
+    )
+    return OkResponse(
+        data=GlassesContactsData(
+            contacts=[
+                GlassesContactData(display_name=link.display_name, aliases=list(link.aliases))
+                for link in links
+            ]
+        )
+    )
 
 
 async def _to_data(link: CareLink, *, me: str, users: UserRepository) -> CareLinkData:
@@ -112,22 +145,15 @@ async def update_link(
 
 
 @router.delete("/{link_id}", response_model=OkResponse[CareLinkData])
-async def revoke_link(  # noqa: PLR0913, PLR0917
+async def revoke_link(
     link_id: UUID,
     principal: Principal,
     session: Session,
-    calls: Calls,
-    messages: Messages,
-    wake: Wake,
 ) -> OkResponse[CareLinkData]:
-    """Either party revokes the link (idempotent); calls open between the pair are ended."""
+    """Either party revokes the link (idempotent)."""
     link = await care_service.revoke(
         CareLinkRepository(session), link_id=link_id, user_id=principal.public_user_id
     )
-    await calls.end_open_calls_for_pair(link.owner_user_id, link.relative_user_id)
-    await messages.cancel_pending_for_pair(link.owner_user_id, link.relative_user_id)
     data = await _to_data(link, me=principal.public_user_id, users=UserRepository(session))
     await session.commit()
-    wake.callback.set()
-    await calls.dispatch_pushes()
     return OkResponse(data=data)

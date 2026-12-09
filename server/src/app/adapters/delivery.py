@@ -64,12 +64,6 @@ class DeliveryAdapter(Protocol):
         """Deliver a command message to a device."""
         ...
 
-    async def send_data(
-        self, *, push_token: str, data: dict[str, str], label: str
-    ) -> DeliveryOutcome:
-        """Deliver a plain data message (call events); ``label`` is the log correlation id."""
-        ...
-
 
 class FakeDeliveryAdapter:
     """Deterministic fake delivery transport for local development and testing."""
@@ -87,15 +81,6 @@ class FakeDeliveryAdapter:
         return DeliveryOutcome(
             status=DeliveryOutcomeStatus.SENT,
             provider_message_id=provider_message_id,
-        )
-
-    async def send_data(
-        self, *, push_token: str, data: dict[str, str], label: str
-    ) -> DeliveryOutcome:
-        """Simulate immediate successful delivery of a data message."""
-        _ = (push_token, data)
-        return DeliveryOutcome(
-            status=DeliveryOutcomeStatus.SENT, provider_message_id=f"fake-data-{label}"
         )
 
 
@@ -169,10 +154,6 @@ def _build_message(*, push_token: str, operation: Operation) -> messaging.Messag
     )
 
 
-# Cuộc gọi đổ chuông tối đa CALL_RING_TIMEOUT_S (30 s): tin quá hạn thì vô nghĩa, để FCM bỏ.
-_CALL_PUSH_TTL = timedelta(seconds=30)
-
-
 class FcmDeliveryAdapter:
     """FCM delivery transport using Firebase Admin SDK."""
 
@@ -191,17 +172,6 @@ class FcmDeliveryAdapter:
         _ = device
         message = _build_message(push_token=push_token, operation=operation)
         return await self._send(message, f"request {operation.request_id}")
-
-    async def send_data(
-        self, *, push_token: str, data: dict[str, str], label: str
-    ) -> DeliveryOutcome:
-        """Deliver a data-only message (call events) with the short call TTL."""
-        message = messaging.Message(
-            data=data,
-            token=push_token,
-            android=messaging.AndroidConfig(priority="high", ttl=_CALL_PUSH_TTL),
-        )
-        return await self._send(message, label)
 
     async def _send(self, message: messaging.Message, label: str) -> DeliveryOutcome:
         """Send via the Admin SDK and map the exception to an outcome."""
@@ -263,12 +233,6 @@ class WebhookDeliveryAdapter:
         _ = device
         return await self._post(_command_data(operation), push_token, str(operation.request_id))
 
-    async def send_data(
-        self, *, push_token: str, data: dict[str, str], label: str
-    ) -> DeliveryOutcome:
-        """POST a data message (call events) exactly as FCM would carry it."""
-        return await self._post(data, push_token, label)
-
     async def _post(self, data: dict[str, str], push_token: str, label: str) -> DeliveryOutcome:
         """POST ``data`` with ``X-Push-Token``; map the status to an outcome."""
         try:
@@ -302,16 +266,15 @@ class WebhookDeliveryAdapter:
         return DeliveryOutcome(status=status, error_reason=f"webhook HTTP {code}")
 
 
-# Token giả lập (relative_sim: "sim-<số>", phone_sim: "sim"): không bao giờ là token FCM thật.
-_SIM_TOKEN_PREFIX = "sim"
+# Token phone_sim bắt đầu bằng sim.
+_SIM_PUSH_PREFIX = "sim"
 
 
 class HybridDeliveryAdapter:
     """FCM cho điện thoại thật, webhook cho điện thoại giả lập (token bắt đầu bằng ``sim``).
 
-    Chỉ bật khi ``DELIVERY_TRANSPORT=fcm`` kèm ``DELIVERY_WEBHOOK_URL``: dùng cho stack thật có
-    người thân giả lập (``relative_sim.py``) chạy cạnh điện thoại chủ kính thật. Không đặt URL thì
-    hành vi như cũ (mọi token đi FCM).
+    Chỉ bật khi ``DELIVERY_TRANSPORT=fcm`` kèm ``DELIVERY_WEBHOOK_URL``: điện thoại giả lập
+    nhận command qua webhook. Không đặt URL thì mọi token đi FCM.
     """
 
     def __init__(self, fcm: DeliveryAdapter, webhook: DeliveryAdapter) -> None:
@@ -320,7 +283,7 @@ class HybridDeliveryAdapter:
         self._webhook = webhook
 
     def _pick(self, push_token: str) -> DeliveryAdapter:
-        return self._webhook if push_token.startswith(_SIM_TOKEN_PREFIX) else self._fcm
+        return self._webhook if push_token.startswith(_SIM_PUSH_PREFIX) else self._fcm
 
     async def send_command(
         self,
@@ -332,14 +295,6 @@ class HybridDeliveryAdapter:
         """Route the command by token shape."""
         return await self._pick(push_token).send_command(
             device=device, push_token=push_token, operation=operation
-        )
-
-    async def send_data(
-        self, *, push_token: str, data: dict[str, str], label: str
-    ) -> DeliveryOutcome:
-        """Route the data message by token shape."""
-        return await self._pick(push_token).send_data(
-            push_token=push_token, data=data, label=label
         )
 
 

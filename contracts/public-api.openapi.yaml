@@ -483,6 +483,65 @@ paths:
                   details: {}
       security:
       - PublicBearerAuth: []
+  /api/v1/service/messages/contacts:
+    get:
+      summary: List Contacts
+      description: List active care contacts in priority order. Requires calls:manage.
+      operationId: list_contacts_api_v1_service_messages_contacts_get
+      security:
+      - PublicBearerAuth: []
+      parameters:
+      - name: glasses_device_id
+        in: query
+        required: true
+        schema:
+          type: string
+          title: Glasses Device Id
+      - name: user_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: User Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse_GlassesContactsData_'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              example:
+                status: error
+                error:
+                  code: INVALID_REQUEST
+                  message: Invalid request
+                  details: {}
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid public token
+          content:
+            application/json:
+              example:
+                detail: UNAUTHORIZED
+        '403':
+          description: Public token lacks calls:manage
+          content:
+            application/json:
+              example:
+                detail: FORBIDDEN
+        '404':
+          description: Glasses not linked to the requested owner
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/requests/{request_id}:
     get:
       summary: Request Status
@@ -802,6 +861,36 @@ components:
       - error
       title: ErrorResponse
       description: Synchronous Public API error envelope.
+    GlassesContactData:
+      properties:
+        display_name:
+          type: string
+          title: Display Name
+        aliases:
+          items:
+            type: string
+          type: array
+          title: Aliases
+      additionalProperties: false
+      type: object
+      required:
+      - display_name
+      - aliases
+      title: GlassesContactData
+      description: Spoken name and aliases for one active care link.
+    GlassesContactsData:
+      properties:
+        contacts:
+          items:
+            $ref: '#/components/schemas/GlassesContactData'
+          type: array
+          title: Contacts
+      additionalProperties: false
+      type: object
+      required:
+      - contacts
+      title: GlassesContactsData
+      description: Care contacts in the glasses owner's priority order.
     JsonValue: {}
     LocationGetRequest:
       properties:
@@ -1098,6 +1187,20 @@ components:
       required:
       - data
       title: OkResponse[AcceptedData]
+    OkResponse_GlassesContactsData_:
+      properties:
+        status:
+          type: string
+          const: ok
+          title: Status
+          default: ok
+        data:
+          $ref: '#/components/schemas/GlassesContactsData'
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: OkResponse[GlassesContactsData]
     OkResponse_RequestStatusData_ActionResult__:
       properties:
         status:

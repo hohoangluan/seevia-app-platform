@@ -45,7 +45,7 @@ class MusicCatalog(Protocol):
         ...
 
 
-# Thao tác do chính AB tạo (ví dụ lấy vị trí cho chuỗi khẩn cấp): không có bên nào chờ callback.
+# Các operation vị trí cũ do AB tạo cho SOS qua internet không có bên nhận callback.
 INTERNAL_CLIENT_ID = "internal:emergency"
 
 

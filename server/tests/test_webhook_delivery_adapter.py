@@ -8,9 +8,13 @@ import httpx
 import pytest
 
 from app.adapters.delivery import (
+    DeliveryOutcome,
     DeliveryOutcomeStatus,
+    FcmDeliveryAdapter,
+    HybridDeliveryAdapter,
     WebhookDeliveryAdapter,
     _command_data,
+    get_delivery_adapter,
 )
 from app.config import AppEnvironment, DeliveryTransport, Settings
 from app.models.device import Device
@@ -131,13 +135,12 @@ class _Recorder:
         self._name = name
         self._sink = sink
 
-    async def send_command(self, *, device, push_token, operation):  # noqa: ANN001, ANN201, ARG002
+    async def send_command(
+        self, *, device: Device, push_token: str, operation: OperationModel
+    ) -> DeliveryOutcome:
+        _ = (device, operation)
         self._sink.append((self._name, push_token))
-        return object()
-
-    async def send_data(self, *, push_token, data, label):  # noqa: ANN001, ANN201, ARG002
-        self._sink.append((self._name, push_token))
-        return object()
+        return DeliveryOutcome(status=DeliveryOutcomeStatus.SENT)
 
 
 @pytest.mark.asyncio
@@ -145,29 +148,22 @@ async def test_hybrid_routes_sim_tokens_to_webhook(
     device: Device, operation: OperationModel
 ) -> None:
     """Token `sim`/`sim-...` đi webhook, token khác (FCM thật) đi FCM."""
-    from app.adapters.delivery import HybridDeliveryAdapter
-
     sink: list[tuple[str, str]] = []
     hybrid = HybridDeliveryAdapter(_Recorder("fcm", sink), _Recorder("webhook", sink))
     for tok in ("sim", "sim-0900000001", "dXyZ:APA91b-real-token"):
         await hybrid.send_command(device=device, push_token=tok, operation=operation)
-        await hybrid.send_data(push_token=tok, data={}, label="x")
     assert sink == [
-        ("webhook", "sim"), ("webhook", "sim"),
-        ("webhook", "sim-0900000001"), ("webhook", "sim-0900000001"),
-        ("fcm", "dXyZ:APA91b-real-token"), ("fcm", "dXyZ:APA91b-real-token"),
+        ("webhook", "sim"),
+        ("webhook", "sim-0900000001"),
+        ("fcm", "dXyZ:APA91b-real-token"),
     ]  # fmt: skip
 
 
 def test_get_delivery_adapter_fcm_with_webhook_url_is_hybrid(settings: Settings) -> None:
     """FCM + DELIVERY_WEBHOOK_URL -> hybrid; FCM không URL -> FCM thuần."""
-    from app.adapters.delivery import (
-        FcmDeliveryAdapter,
-        HybridDeliveryAdapter,
-        get_delivery_adapter,
+    fcm = settings.model_copy(
+        update={"delivery_transport": DeliveryTransport.FCM, "fcm_project_id": "p"}
     )
-
-    fcm = settings.model_copy(update={"delivery_transport": DeliveryTransport.FCM, "fcm_project_id": "p"})
     assert isinstance(get_delivery_adapter(fcm), HybridDeliveryAdapter)
     plain = fcm.model_copy(update={"delivery_webhook_url": None})
     assert type(get_delivery_adapter(plain)) is FcmDeliveryAdapter

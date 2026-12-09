@@ -1,15 +1,18 @@
-"""Care-link business rules: invite, accept, edit, revoke, and spoken-name resolution.
+"""Care-link business rules: invite, accept, edit, revoke, and contacts lookup.
 
 Never builds an HTTP response and never commits the caller's session.
 """
 
 from __future__ import annotations
 
-import re
-import unicodedata
 from typing import TYPE_CHECKING
 
-from app.errors import CareLinkConflictError, CareLinkNotFoundError, UserNotFoundError
+from app.errors import (
+    CareLinkConflictError,
+    CareLinkNotFoundError,
+    GlassesDeviceNotLinkedError,
+    UserNotFoundError,
+)
 from app.models.enums import CareLinkStatus
 
 if TYPE_CHECKING:
@@ -17,6 +20,7 @@ if TYPE_CHECKING:
 
     from app.models.care_link import CareLink
     from app.repositories.care_link import CareLinkRepository
+    from app.repositories.glasses_device import GlassesDeviceRepository
     from app.repositories.user import UserRepository
 
 _NOT_FOUND_MSG = "Care link not found"
@@ -24,27 +28,7 @@ _NO_USER_MSG = "No account is registered for this phone number"
 _SELF_MSG = "Cannot create a care link with yourself"
 _EXISTS_MSG = "A care link with this person already exists"
 _STATE_MSG = "Care link is not in a state that allows this action"
-
-_PUNCT = re.compile(r"[^\w\s]", re.UNICODE)
-_SPACES = re.compile(r"\s+")
-
-
-def normalize_exact(text: str) -> str:
-    """Chuẩn hoá giữ dấu tiếng Việt: lower (NFC), bỏ dấu câu, gộp khoảng trắng."""
-    lowered = unicodedata.normalize("NFC", text).lower()
-    return _SPACES.sub(" ", _PUNCT.sub(" ", lowered)).strip()
-
-
-def normalize_name(text: str) -> str:
-    """Chuẩn hoá bỏ dấu (đ->d) để so khớp lỏng: "me" khớp "mẹ".
-
-    STT tiếng Việt hay trả về không dấu hoặc sai dấu nên khớp lỏng là chủ ý;
-    nhưng chỉ dùng khi không có khớp giữ dấu (xem ``resolve_alias``).
-    """
-    lowered = normalize_exact(text).replace("đ", "d")
-    return "".join(
-        ch for ch in unicodedata.normalize("NFD", lowered) if unicodedata.category(ch) != "Mn"
-    )
+_NOT_LINKED_MSG = "No active glasses pairing found for this account"
 
 
 async def invite(  # noqa: PLR0913
@@ -135,25 +119,18 @@ async def revoke(links: CareLinkRepository, *, link_id: UUID, user_id: str) -> C
     return link
 
 
-async def resolve_alias(
-    links: CareLinkRepository, owner_user_id: str, alias: str
+async def contacts_for_glasses(
+    links: CareLinkRepository,
+    glasses: GlassesDeviceRepository,
+    *,
+    glasses_device_id: str,
+    user_id: str | None,
 ) -> list[CareLink]:
-    """Return the owner's ``active`` links whose alias or display_name equals ``alias``.
-
-    Chỉ link ``active`` (pending/revoked không bao giờ được gọi). Ưu tiên khớp giữ
-    dấu: "Lân" chỉ ra link "Lân", không kéo theo "Lan". Chỉ khi không có khớp giữ dấu
-    mới hạ xuống khớp bỏ dấu. Nhiều kết quả = trùng tên, phía gọi phải hỏi lại.
-    """
-    if not normalize_exact(alias):
-        return []
-    active = await links.list_active_for_owner(owner_user_id)
-    for normalize in (normalize_exact, normalize_name):
-        wanted = normalize(alias)
-        found = [
-            link
-            for link in active
-            if wanted in {normalize(n) for n in (link.display_name, *link.aliases)}
-        ]
-        if found:
-            return found
-    return []
+    """List the paired owner's active links without trusting a caller-supplied owner."""
+    owner = await glasses.get_active_user_id(glasses_device_id)
+    if owner is None or (user_id is not None and user_id != owner):
+        raise GlassesDeviceNotLinkedError(
+            _NOT_LINKED_MSG,
+            details={"device_id": glasses_device_id},
+        )
+    return await links.list_active_for_owner(owner)

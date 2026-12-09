@@ -14,7 +14,7 @@ trong source contract.
 - Base path function: `/api/v1/service`.
 - Public auth: `Authorization: Bearer <client_token>`.
 - Mọi POST dùng `Content-Type: application/json` và có hai trường chung:
-  `user_id: string`, `request_id: UUID string` do client sinh.
+  `device_id: string` (ID kính), `request_id: UUID string` do client sinh.
 - Mọi function endpoint trả `HTTP 202`:
   `{status:"ok",data:{request_id,operation,request_state:"processing",status_url,accepted_at}}`.
 - Synchronous error envelope:
@@ -27,7 +27,7 @@ trong source contract.
   idempotent request bị chặn bởi `D-10`; Public timeout error code bị chặn bởi
   `D-13` (`REPORT_TIMEOUT` hiện chỉ là internal blueprint reason).
 
-Ký hiệu schema: `common` = `{user_id:string, request_id:uuid}`; `?` = trường
+Ký hiệu schema: `common` = `{device_id:string, request_id:uuid}`; `?` = trường
 optional/conditional theo mô tả; literal được đặt trong dấu nháy; `A | B` là
 union đã được contract nêu rõ.
 
@@ -46,6 +46,19 @@ union đã được contract nêu rõ.
 | `POST /api/v1/service/contact/call` | `contact_call` | `contact_call` | 60s | `name:string` không rỗng | `{call_state:"calling",contact_name:string,phone_number:string (masked)}` | `CONTACT_NOT_FOUND`, `MULTIPLE_CONTACTS_FOUND`, `CONTACT_PERMISSION_DENIED`, `CALL_PERMISSION_DENIED`, `CALL_FAILED`; `MULTIPLE_CONTACTS_FOUND.details={candidates:[{name,phone_number(masked)}]}` | `D-07` |
 | `POST /api/v1/service/contact/sms` | `contact_sms` | `contact_sms` | 60s | `name:string` không rỗng, `text:string` không rỗng (≤320 ký tự) | `{contact_name:string,sms_sent:true}` | `CONTACT_NOT_FOUND`, `MULTIPLE_CONTACTS_FOUND`, `CONTACT_PERMISSION_DENIED`, `SMS_PERMISSION_DENIED`, `SMS_SEND_FAILED`; `MULTIPLE_CONTACTS_FOUND.details={candidates:[{name,phone_number(masked)}]}` | `D-07` |
 | `POST /api/v1/service/messages/sms/read` | `sms_read` | `sms_read` | 20s | Chỉ `device_id` và `request_id` | `{messages:[{id:string,from:string,text:string,received_at:datetime UTC}]}`, gộp SMS và thông báo ứng dụng, tối đa 20 tin mới nhất trước. Trường tùy chọn: `app`, `title`, `group`, `number_tail` | `SMS_READ_PERMISSION_DENIED`, `SMS_READ_FAILED` | — |
+| `POST /api/v1/service/location/get` | `location_get` | `location_get` | 30s | Chỉ các trường `common` | `{lat,lng,address,captured_at}` | `LOCATION_PERMISSION_DENIED`, `CURRENT_LOCATION_UNAVAILABLE` | — |
+| `POST /api/v1/service/capabilities` | `capabilities_get` | `capabilities_get` | 30s | Chỉ các trường `common` | `{capabilities:{...}}` (xem [API cho VH](../docs/external-client-api.md#611-post-apiv1servicecapabilities--quyền-và-cài-đặt-trên-điện-thoại)) | — | — |
+| `POST /api/v1/service/call/answer` | `call_answer` | `call_answer` | 20s | Chỉ các trường `common` | `{call_state:"answered"}` | `NO_INCOMING_CALL`, `CALL_PERMISSION_DENIED`, `CALL_CONTROL_UNSUPPORTED`, `CALL_CONTROL_FAILED` | — |
+| `POST /api/v1/service/call/reject` | `call_reject` | `call_reject` | 20s | Chỉ các trường `common` | `{call_state:"rejected"}` | `NO_INCOMING_CALL`, `CALL_PERMISSION_DENIED`, `CALL_CONTROL_UNSUPPORTED`, `CALL_CONTROL_FAILED` | — |
+
+## Danh bạ care links cho VH
+
+| Method + endpoint | Quyền | Query | Phản hồi |
+|---|---|---|---|
+| `GET /api/v1/service/messages/contacts` | Public Bearer, `calls:manage` | `glasses_device_id` bắt buộc, `user_id` tùy chọn | `200 {status:"ok",data:{contacts:[{display_name,aliases}]}}`. Care link `active` của chủ kính, sắp theo ưu tiên. Thiếu ID: 400. Thiếu/sai token: 401. Thiếu scope: 403. Kính chưa ghép hoặc sai chủ kính: 404 `GLASSES_DEVICE_NOT_LINKED`. |
+
+Gọi, SMS và SOS qua SIM sử dụng các action điện thoại trong bảng trên. `call/answer` và
+`call/reject` là các action cho cuộc gọi SIM đến.
 
 ## Public Status và Internal Device API
 
@@ -68,9 +81,7 @@ Các mục sau không được tự suy ra từ matrix:
 
 ## Source consistency check
 
-- Đủ đúng 9 function endpoints và mapping `operation == action` cố định như
-  `project_context.md` mục 6.1/6.4-6.12 và `architeture.md` mục 5.
-- Timeout khớp bảng tại `architeture.md` mục 5.
+- Bảng ánh xạ 15 function endpoint sang operation và action theo [actions.py](../server/src/app/actions.py).
 - Request/result/error code giữ nguyên `project_context.md`; matrix không thêm
   enum, field hoặc error code mới.
 - Public Status, Device register và Device report giữ nguyên envelope/status code

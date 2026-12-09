@@ -88,13 +88,7 @@ _SESSION_RULES = {
     "end_reason": Merge.ONCE,
 }
 
-# AB's own call/SOS rows: the final state (and its time/reason) is written once.
-_CALL_RULES = {
-    "started_at": Merge.EARLIEST,
-    "final_state": Merge.ONCE,
-    "ended_at": Merge.ONCE,
-    "end_reason": Merge.ONCE,
-}
+# The final SIM SOS state and its time/reason are written once.
 _SOS_RULES = {
     "started_at": Merge.EARLIEST,
     "status": Merge.ONCE,
@@ -195,18 +189,6 @@ class UsageRepository:
         )
         started, ended, last_seen = row
         return cast("datetime | None", started), cast("datetime | None", ended or last_seen)
-
-    async def upsert_call(self, values: dict[str, Any]) -> datetime | None:
-        """Merge one Internet call's columns; return its ``started_at``."""
-        row = await self._upsert(
-            UsageCall,
-            "call_id",
-            "final_state",
-            _CALL_RULES,
-            values,
-            immutable={"direction", "emergency"},
-        )
-        return cast("datetime | None", row[0])
 
     async def upsert_sos(self, values: dict[str, Any]) -> datetime | None:
         """Merge one SOS activation's columns; return its ``started_at``."""

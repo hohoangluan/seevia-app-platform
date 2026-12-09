@@ -9,9 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession  # noqa: TC002
 
 from app.actions import Action
 from app.adapters.music_catalog import SpotifyCatalog
-from app.api.calls import service_router as call_service_router
-from app.api.emergency import service_router as emergency_service_router
-from app.api.messages import service_router as message_service_router
+from app.api.care import service_router as care_service_router
 from app.auth import ClientPrincipal, require_public_scope
 from app.config import PublicApiScope, Settings, get_app_settings
 from app.database import get_db_session
@@ -38,10 +36,7 @@ from app.services.operation import OperationService
 from app.workers.wake import WorkerWakeSignals, get_worker_wake_signals
 
 router = APIRouter(prefix="/api/v1/service", tags=["service"])
-# Gọi điện của kính (scope calls:manage): start / {id}/hangup / {id}/answer, trả đồng bộ 200.
-router.include_router(call_service_router)
-# Khẩn cấp của kính (cùng scope calls:manage): emergency/start, emergency/{id}/stop.
-router.include_router(emergency_service_router)
+router.include_router(care_service_router)
 
 
 def get_operation_service(
@@ -179,7 +174,3 @@ async def post_call_answer(body: CallAnswerRequest, accept: Accept) -> AcceptedR
 async def post_call_reject(body: CallRejectRequest, accept: Accept) -> AcceptedResponse:
     """Reject the ringing call."""
     return await accept(Action.CALL_REJECT, body)
-
-
-# Đăng ký sau route SMS cố định để /messages/{id}/read không bắt nhầm /messages/sms/read.
-router.include_router(message_service_router)

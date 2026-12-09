@@ -77,6 +77,9 @@ External API Client chỉ sử dụng các endpoint dưới đây.
 | `POST /api/v1/service/navigation/stop` | `navigation_id` | Trạng thái `stopped` |
 | `POST /api/v1/service/emergency/call` | Thông tin người dùng | Trạng thái gọi và gửi vị trí |
 | `POST /api/v1/service/contact/call` | Tên liên hệ | Trạng thái tìm kiếm và cuộc gọi |
+| `POST /api/v1/service/contact/sms` | Tên liên hệ, nội dung | Trạng thái gửi SMS qua SIM |
+| `POST /api/v1/service/messages/sms/read` | `device_id`, `request_id` | SMS và tin ứng dụng gần đây |
+| `GET /api/v1/service/messages/contacts` | `glasses_device_id`, `user_id` tùy chọn | Tên và alias care link đang hoạt động |
 | `GET /api/v1/requests/{request_id}` | `request_id` | Trạng thái và kết quả cuối |
 
 ## 4. Phạm vi
@@ -888,6 +891,20 @@ Request chỉ gồm hai trường chung `device_id` và `request_id`. Host phát
 còn lại là boolean. Client cũ chưa có action này có thể trả `UNSUPPORTED_ACTION`;
 caller phải thoái hoá êm và không dùng việc thiếu capability làm rào cản cho các
 chức năng phụ.
+
+### 6.12b. Liên lạc qua SIM và danh bạ VH
+
+Điện thoại chủ kính thực hiện gọi, nhắn và khẩn cấp qua SIM. AB gửi các action
+`contact_call`, `contact_sms`, `emergency_call`, `call_answer` và `call_reject` qua pipeline
+điện thoại rồi công bố kết quả. Điện thoại gửi sự kiện tin đến/cuộc gọi đến qua
+`POST /api/v1/device/event`. `sms_read` gộp SMS và thông báo tin nhắn từ ứng dụng được hỗ trợ.
+
+`GET /api/v1/service/messages/contacts` giữ scope `calls:manage` và hợp đồng hiện có để
+VH lấy tên nghe được và alias. `glasses_device_id` bắt buộc. Nếu gửi `user_id`, giá trị
+phải khớp chủ kính đã ghép. Phản hồi `200` là
+`{"status":"ok","data":{"contacts":[{"display_name":"Mẹ","aliases":["má"]}]}}`.
+Danh sách gồm care link `active` của chủ kính và sắp theo thứ tự ưu tiên.
+Xem chi tiết ở [API cho server kính](external-client-api.md#614-danh-bạ-người-thân-cho-vh).
 
 ### 6.13. Internal Device API
 

@@ -59,7 +59,13 @@ server/ ── cập nhật trạng thái cuối ── POST callback tới serv
 `IncomingCallMonitor`, `SmsReceivedReceiver` và `MediaControlListenerService` gửi sự kiện qua
 `POST /api/v1/device/event`. `services/device_events.py` xác định kính đã ghép, áp dụng cài đặt
 riêng tư cho người gọi SIM và chuyển sự kiện đến `<origin của CALLBACK_URL>/internal/device-events`.
-Thông báo tin đến chứa tên người gửi cùng tên ứng dụng hoặc số đuôi. Điện thoại trả nội dung qua `sms_read`.
+Thông báo tin đến chứa tên người gửi cùng tên ứng dụng hoặc số đuôi. Điện thoại trả nội dung qua `sms_read`
+từ SMS và AppNoticeInbox.
+
+Điện thoại chủ kính thực thi mọi cuộc gọi, SMS và SOS qua SIM. VH dùng
+`GET /api/v1/service/messages/contacts` (scope `calls:manage`) để lấy tên và alias từ care links.
+Các bảng PostgreSQL `calls`, `call_callbacks`, `messages`, `emergencies` lưu dữ liệu của kênh
+internet đã ngừng. Các màn hình thống kê tiếp tục đọc số liệu lịch sử và ghi nhận SOS SIM từ operation.
 
 ## 3. Server (`server/src/app`)
 
@@ -72,14 +78,14 @@ workers/ ──► repositories/, adapters/
 
 | Module | Trách nhiệm |
 |---|---|
-| `actions.py` | Bảng cố định endpoint → operation/action → timeout (13 action) |
+| `actions.py` | Bảng cố định endpoint → operation/action → timeout (15 action) |
 | `api/` | HTTP: xác thực, validate, envelope. Không truy vấn DB trực tiếp |
 | `services/operation.py` | Chấp nhận request: kính → user, fingerprint, idempotency |
 | `services/device.py` | Đăng ký điện thoại, nhận report |
 | `services/glasses.py`, `auth.py`, `device_events.py` | Ghép kính, tài khoản app, sự kiện cuộc gọi |
 | `repositories/` | Truy vấn, khóa, cập nhật có điều kiện. Không commit |
 | `adapters/` | FCM / fake, callback (chặn SSRF), chuyển sự kiện, Spotify |
-| `workers/` | delivery, timeout, callback; `runner.py` quản lý vòng đời |
+| `workers/` | delivery, timeout, callback, usage rollup; `runner.py` quản lý vòng đời |
 | `contract_api/` | App FastAPI chỉ để sinh OpenAPI trong `contracts/` |
 
 ## 4. Điện thoại (`mobile/app/src/main/java/com/youreyes/app`)
@@ -92,7 +98,8 @@ workers/ ──► repositories/, adapters/
 | `core/` | `AppConfig` (SharedPreferences), `Timestamps` |
 | `launch/` | Mở màn hình từ nền qua full-screen notification |
 | `media/`, `service/` | Spotify App Remote; listener cấp quyền điều khiển media session |
-| `telephony/` | Theo dõi cuộc gọi đến, gửi sự kiện |
+| `telephony/` | Theo dõi cuộc gọi SIM và SMS đến, gửi sự kiện |
+| `care/` | Mời, nhận và thu hồi liên kết người thân |
 | `ui/` | Màn hình Compose (một số là UI mock có `DemoBanner`: dịch, biên bản họp) |
 
 Handler báo thành công chỉ khi điện thoại xác nhận: `contact_call` chờ máy off-hook, `music_play`
