@@ -49,7 +49,7 @@ data class VoiceUi(
 
 /** What TalkBack says for the voice button in each phase. */
 fun voiceButtonDescription(phase: VoicePhase): String = when (phase) {
-    VoicePhase.IDLE -> "Nói lệnh. Chạm hai lần rồi nói, ví dụ: gọi mẹ."
+    VoicePhase.IDLE -> "Nói lệnh. Chạm hai lần rồi nói, ví dụ: kính thế nào."
     VoicePhase.LISTENING -> "Đang nghe. Chạm hai lần để dừng."
     VoicePhase.WORKING -> "Đang xử lý. Chạm hai lần để dừng."
     VoicePhase.SPEAKING -> "Đang trả lời. Chạm hai lần để dừng đọc và nói lệnh khác."
@@ -161,7 +161,7 @@ fun MicRationaleDialog(onAllow: () -> Unit, onLater: () -> Unit) {
                     modifier = Modifier.semantics { heading() },
                 )
                 Text(
-                    text = "SeeVia cần micro để nghe lệnh của bạn, ví dụ “gọi mẹ” hay “đọc tin nhắn”. " +
+                    text = "SeeVia cần micro để nghe lệnh của bạn, ví dụ “kính thế nào” hay “mở hồ sơ”. " +
                         "Âm thanh chỉ được gửi tới dịch vụ nhận giọng nói của điện thoại (Google) để đổi thành chữ, " +
                         "SeeVia không ghi âm lại.",
                     style = MaterialTheme.typography.bodyLarge,

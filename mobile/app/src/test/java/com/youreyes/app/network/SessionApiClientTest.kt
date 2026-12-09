@@ -1,6 +1,6 @@
 package com.youreyes.app.network
 
-import com.youreyes.app.calls.maskPhone
+import com.youreyes.app.care.maskPhone
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,58 +45,6 @@ class SessionApiClientTest {
         assertEquals("", link.peerPhoneMasked)
         assertEquals("", link.peerDisplayName)
         assertEquals("", link.displayName)
-    }
-
-    @Test
-    fun `parseCallAnswer reads media url and one time token`() {
-        val answer = parseCallAnswer(
-            JSONObject(
-                """{ "call_id": "1886c84f-9436-4edd-a417-24cc1aa66c3c", "media_url": "wss://api.visioncare-host.uk/v2/call",
-                "media_token": "s3cr3t-one-time-token" }"""
-            )
-        )
-        assertEquals("1886c84f-9436-4edd-a417-24cc1aa66c3c", answer.callId)
-        assertEquals("wss://api.visioncare-host.uk/v2/call", answer.mediaUrl)
-        assertEquals("s3cr3t-one-time-token", answer.mediaToken)
-        assertFalse(answer.toString().contains("s3cr3t"))
-    }
-
-    @Test
-    fun `parseCallAnswer with null token on repeated answer`() {
-        val answer = parseCallAnswer(JSONObject("""{ "call_id": "c", "media_url": "wss://x/v2/call", "media_token": null }"""))
-        assertNull(answer.mediaToken)
-    }
-
-    @Test
-    fun `parseCallInfo reads the call state sample`() {
-        val info = parseCallInfo(
-            JSONObject(
-                """{ "call_id": "1886c84f-9436-4edd-a417-24cc1aa66c3c", "direction": "to_relative", "state": "active",
-                "end_reason": null, "emergency": false, "peer_display_name": "Cô Sáu", "media_url": "wss://api.visioncare-host.uk/v2/call",
-                "media_token": null, "created_at": "2026-10-20T07:10:01Z", "answered_at": "2026-10-20T07:10:03Z", "ended_at": null }"""
-            )
-        )
-        assertEquals("to_relative", info.direction)
-        assertEquals("active", info.state)
-        assertNull(info.endReason)
-        assertEquals("Cô Sáu", info.peerDisplayName)
-        assertNull(info.mediaToken)
-        assertEquals("wss://api.visioncare-host.uk/v2/call", info.mediaUrl)
-    }
-
-    @Test
-    fun `parseMessage reads both directions`() {
-        val msg = parseMessage(
-            JSONObject(
-                """{ "id": "m1", "direction": "to_glasses", "from_me": true, "text": "Con sẽ về muộn",
-                "created_at": "2026-10-20T07:10:00Z", "read_at": null }"""
-            )
-        )
-        assertEquals("m1", msg.id)
-        assertTrue(msg.fromMe)
-        assertNull(msg.readAt)
-        assertEquals("Con sẽ về muộn", msg.text)
-        assertFalse(msg.toString().contains("về muộn"))
     }
 
     @Test

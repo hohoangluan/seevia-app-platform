@@ -1,10 +1,7 @@
 package com.youreyes.app.network
 
-import com.youreyes.app.calls.CallAnswer
-import com.youreyes.app.calls.CallInfo
-import com.youreyes.app.calls.CareLink
-import com.youreyes.app.calls.ChatMessage
-import com.youreyes.app.calls.maskPhone
+import com.youreyes.app.care.CareLink
+import com.youreyes.app.care.maskPhone
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -28,10 +25,7 @@ sealed interface ApiResult<out T> {
 }
 
 /**
- * Blocking client for the relative-facing API (`/api/v1/care`, `/calls`, `/messages`; protocol
- * section 7). Auth is the login session token, never the Device token. Call it off the main thread.
- *
- * Nothing here logs: requests and responses carry the access token, `media_token` and message text.
+ * Blocking client for `/api/v1/care`. Uses the account session token. Call it off the main thread.
  */
 class SessionApiClient(
     baseUrl: String,
@@ -49,14 +43,12 @@ class SessionApiClient(
         phone: String,
         displayName: String,
         aliases: List<String>,
-        emergency: Boolean,
         priority: Int,
     ): ApiResult<CareLink> {
         val body = JSONObject()
             .put("phone_number", phone)
             .put("display_name", displayName)
             .put("aliases", org.json.JSONArray(aliases))
-            .put("emergency", emergency)
             .put("priority", priority)
         return call("POST", "/api/v1/care/invite", body, parse = ::parseCareLink)
     }
@@ -65,60 +57,14 @@ class SessionApiClient(
 
     fun revoke(linkId: String): ApiResult<CareLink> = call("DELETE", "/api/v1/care/$linkId", parse = ::parseCareLink)
 
-    // ---- calls ----
-
-    /** Returns the new `call_id`. */
-    fun startCall(ownerUserId: String): ApiResult<String> =
-        call("POST", "/api/v1/calls", JSONObject().put("owner_user_id", ownerUserId)) { it.getString("call_id") }
-
-    fun answer(callId: String): ApiResult<CallAnswer> =
-        call("POST", "/api/v1/calls/$callId/answer", parse = ::parseCallAnswer)
-
-    fun reject(callId: String): ApiResult<CallInfo> =
-        call("POST", "/api/v1/calls/$callId/reject", parse = ::parseCallInfo)
-
-    fun hangup(callId: String): ApiResult<CallInfo> =
-        call("POST", "/api/v1/calls/$callId/hangup", parse = ::parseCallInfo)
-
-    fun getCall(callId: String): ApiResult<CallInfo> = call("GET", "/api/v1/calls/$callId", parse = ::parseCallInfo)
-
-    // ---- messages ----
-
-    /**
-     * Returns the new `message_id`. Resending with the same [requestId] never duplicates the message.
-     * [peerUserId] is the glasses owner I am a relative of; with [toRelative] it is instead the relative
-     * I (the glasses owner) am texting (protocol 7.4: exactly one of `owner_user_id` / `relative_user_id`).
-     */
-    fun sendMessage(peerUserId: String, text: String, requestId: String, toRelative: Boolean = false): ApiResult<String> {
-        val body = JSONObject().put(if (toRelative) "relative_user_id" else "owner_user_id", peerUserId)
-            .put("text", text).put("request_id", requestId)
-        return call("POST", "/api/v1/messages", body) { it.getString("message_id") }
-    }
-
-    /** Newest first, as the server returns it. */
-    fun messages(withUserId: String, before: String? = null, limit: Int = 50): ApiResult<List<ChatMessage>> {
-        val query = buildList {
-            add("with" to withUserId)
-            before?.let { add("before" to it) }
-            add("limit" to limit.toString())
-        }
-        return call("GET", "/api/v1/messages", query = query) { data ->
-            data.getJSONArray("messages").mapObjects(::parseMessage)
-        }
-    }
-
-    // ---- plumbing ----
-
     private fun <T> call(
         method: String,
         path: String,
         body: JSONObject? = null,
-        query: List<Pair<String, String>> = emptyList(),
         parse: (JSONObject) -> T,
     ): ApiResult<T> {
-        val url = (base + path).toHttpUrlOrNull()?.newBuilder()?.apply {
-            query.forEach { (key, value) -> addQueryParameter(key, value) }
-        }?.build() ?: return ApiResult.Network(IllegalArgumentException("Bad server URL"))
+        val url = (base + path).toHttpUrlOrNull()
+            ?: return ApiResult.Network(IllegalArgumentException("Bad server URL"))
         val requestBody = when {
             body != null -> body.toString().toRequestBody(JSON)
             method == "GET" -> null
@@ -181,32 +127,6 @@ internal fun parseCareLink(json: JSONObject): CareLink {
         peerPhoneMasked = maskPhone(json.stringOrNull("peer_phone_number")),
     )
 }
-
-internal fun parseCallInfo(json: JSONObject) = CallInfo(
-    callId = json.getString("call_id"),
-    direction = json.stringOrEmpty("direction"),
-    state = json.getString("state"),
-    endReason = json.stringOrNull("end_reason"),
-    emergency = json.optBoolean("emergency", false),
-    peerDisplayName = json.stringOrEmpty("peer_display_name"),
-    mediaUrl = json.stringOrNull("media_url"),
-    mediaToken = json.stringOrNull("media_token"),
-)
-
-internal fun parseCallAnswer(json: JSONObject) = CallAnswer(
-    callId = json.getString("call_id"),
-    mediaUrl = json.getString("media_url"),
-    mediaToken = json.stringOrNull("media_token"),
-)
-
-internal fun parseMessage(json: JSONObject) = ChatMessage(
-    id = json.getString("id"),
-    direction = json.stringOrEmpty("direction"),
-    fromMe = json.optBoolean("from_me", false),
-    text = json.stringOrEmpty("text"),
-    createdAt = json.stringOrEmpty("created_at"),
-    readAt = json.stringOrNull("read_at"),
-)
 
 /** Reads the `{"status":"error","error":{code,message}}` envelope; tolerant of non-JSON bodies. */
 internal fun parseError(status: Int, body: String): ApiResult.Failed {

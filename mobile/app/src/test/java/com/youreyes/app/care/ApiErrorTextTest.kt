@@ -1,4 +1,4 @@
-package com.youreyes.app.calls
+package com.youreyes.app.care
 
 import com.youreyes.app.network.ApiResult
 import org.junit.Assert.assertEquals

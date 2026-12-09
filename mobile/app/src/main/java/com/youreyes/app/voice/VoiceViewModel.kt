@@ -14,8 +14,6 @@ import android.speech.tts.UtteranceProgressListener
 import android.view.accessibility.AccessibilityManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.youreyes.app.calls.CallController
-import com.youreyes.app.calls.CallState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
@@ -135,11 +133,6 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
         destroyRecognizer()
         session?.cancel()
 
-        val call = CallController.state.value
-        if (call != CallState.Idle && call !is CallState.Ended) {
-            respond("Đang có cuộc gọi nên chưa dùng được lệnh giọng nói.", listenAfter = false)
-            return
-        }
         if (!SpeechRecognizer.isRecognitionAvailable(app)) {
             respond(
                 "Điện thoại này chưa có dịch vụ nhận giọng nói. Hãy cài hoặc bật ứng dụng Google rồi thử lại.",

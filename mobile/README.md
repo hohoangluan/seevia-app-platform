@@ -1,7 +1,7 @@
 # Your Eyes — ứng dụng điện thoại
 
 App Android nhận lệnh từ App Communication Server qua FCM, thực thi trên điện thoại
-(gọi điện, SOS, nhạc Spotify, Google Maps, Grab, vị trí, nghe/từ chối cuộc gọi) và báo kết quả về server.
+(gọi điện/SMS/SOS qua SIM, đọc SMS và tin ứng dụng, nhạc Spotify, Google Maps, Grab, vị trí, nghe/từ chối cuộc gọi) và báo kết quả về server.
 Luồng chi tiết: [`../docs/architecture.md`](../docs/architecture.md).
 
 ## Cấu trúc (`app/src/main/java/com/youreyes/app`)

@@ -63,11 +63,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.NavType
-import androidx.navigation.navArgument
 import com.youreyes.app.care.CareRoute
 import com.youreyes.app.core.FeatureFlags
-import com.youreyes.app.messages.ChatRoute
 import com.youreyes.app.ui.activitylog.ActivityLogRoute
 import com.youreyes.app.ui.album.AlbumRoute
 import com.youreyes.app.ui.auth.AuthRoute
@@ -123,15 +120,6 @@ object Routes {
     const val DEV_TEST = "dev-test"
     const val CARE = "care"
     const val READINESS = "readiness"
-    const val CHAT = "chat/{peerUserId}?name={name}&toRelative={toRelative}"
-
-    /**
-     * Conversation with [peerUserId]; [name] only titles the screen. By default the peer is a glasses owner
-     * I am a relative of; with [toRelative] the peer is a relative I (the glasses owner) invited.
-     */
-    fun chatRoute(peerUserId: String, name: String, toRelative: Boolean = false): String =
-        "chat/${android.net.Uri.encode(peerUserId)}?name=${android.net.Uri.encode(name)}" +
-            if (toRelative) "&toRelative=true" else ""
 }
 
 private data class BottomDestination(
@@ -234,7 +222,7 @@ fun AppRoot(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             }
 
             // Floating voice controls, above the bottom bar. The chat keeps its own composer clear.
-            if (currentRoute != null && currentRoute != Routes.CHAT) {
+            if (currentRoute != null) {
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -296,7 +284,6 @@ private fun NavGraphBuilder.appDestinations(
             onNavigateToCare = { navController.navigate(Routes.CARE) },
             onNavigateToGlasses = { navController.navigate(Routes.GLASSES) },
             onNavigateToReadiness = { navController.navigate(Routes.READINESS) },
-            onOpenChat = { peerUserId, name, toRelative -> navController.navigate(Routes.chatRoute(peerUserId, name, toRelative)) },
         )
     }
     composable(Routes.FEATURES) { FeaturesScreen(modifier = modifier) }
@@ -345,23 +332,6 @@ private fun NavGraphBuilder.appDestinations(
             modifier = modifier,
             onBack = back,
             onNavigateToAuth = { navController.navigate(Routes.AUTH) },
-            onOpenChat = { peerUserId, name, toRelative -> navController.navigate(Routes.chatRoute(peerUserId, name, toRelative)) },
-        )
-    }
-    composable(
-        route = Routes.CHAT,
-        arguments = listOf(
-            navArgument("peerUserId") { type = NavType.StringType },
-            navArgument("name") { type = NavType.StringType; defaultValue = "" },
-            navArgument("toRelative") { type = NavType.BoolType; defaultValue = false },
-        ),
-    ) { entry ->
-        ChatRoute(
-            peerUserId = entry.arguments?.getString("peerUserId").orEmpty(),
-            peerName = entry.arguments?.getString("name").orEmpty(),
-            toRelative = entry.arguments?.getBoolean("toRelative") ?: false,
-            modifier = modifier,
-            onBack = back,
         )
     }
 }

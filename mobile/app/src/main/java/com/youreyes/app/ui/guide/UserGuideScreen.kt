@@ -48,15 +48,15 @@ val guideSections = listOf(
     ),
     GuideSection(
         title = "Nói lệnh với điện thoại",
-        body = "Chạm nút Nói lệnh rồi nói: “gọi mẹ”, “nhắn mẹ tối nay con về muộn”, “đọc tin nhắn”, “kính thế nào”, " +
+        body = "Chạm nút Nói lệnh rồi nói: “kính thế nào”, " +
             "“khẩn cấp”, “mở hồ sơ”. Nói “trợ giúp” để nghe đủ các lệnh, “dừng” để dừng. " +
-            "Gửi tin nhắn và gọi khẩn cấp luôn được hỏi lại bằng giọng nói: nói “có” để làm, “không” để huỷ. " +
+            "App hỏi lại trước khi gọi khẩn cấp: nói “có” để gọi, “không” để huỷ. " +
             "Với TalkBack, chạm hai lần vào nút Nói lệnh rồi nói.",
     ),
     GuideSection(
-        title = "Gọi và nhắn tin cho người thân",
-        body = "Vào Người thân để mời người thân bằng số điện thoại. Khi họ chấp nhận, bạn gọi được vào kính của họ " +
-            "và nhắn tin cho họ; kính sẽ đọc tin nhắn cho người đeo nghe.",
+        title = "Người thân và danh bạ kính",
+        body = "Vào Người thân để mời và lưu tên gọi khác. Khi người thân chấp nhận, kính có thể dùng tên đó " +
+            "để nhận lệnh. Hãy lưu số của họ vào danh bạ điện thoại để gọi và nhắn qua SIM.",
     ),
     GuideSection(
         title = "Liên kết kính",

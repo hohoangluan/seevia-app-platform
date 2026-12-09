@@ -49,7 +49,6 @@ object VoiceText {
 
         fun drop(count: Int): Words = Words(original.drop(count), folded.drop(count))
         fun dropLast(count: Int): Words = Words(original.dropLast(count), folded.dropLast(count))
-        fun take(count: Int): Words = Words(original.take(count), folded.take(count))
 
         /** The words as originally heard (tone marks kept), for text that is passed on, e.g. a message body. */
         fun originalText(): String = original.joinToString(" ").trim(' ', ',', '.', ':', ';', '!', '?', '"', '“', '”')
@@ -82,22 +81,4 @@ object VoiceText {
 
     /** Folded words of [phrase] ("Mẹ Hoa" -> ["me", "hoa"]). */
     fun phrase(text: String): List<String> = fold(text).split(' ').filter { it.isNotEmpty() }
-
-    /** Edit distance, capped by the caller's use: small inputs only (names, keywords). */
-    fun editDistance(a: String, b: String): Int {
-        if (a == b) return 0
-        if (a.isEmpty()) return b.length
-        if (b.isEmpty()) return a.length
-        var prev = IntArray(b.length + 1) { it }
-        var cur = IntArray(b.length + 1)
-        for (i in 1..a.length) {
-            cur[0] = i
-            for (j in 1..b.length) {
-                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
-                cur[j] = minOf(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost)
-            }
-            val tmp = prev; prev = cur; cur = tmp
-        }
-        return prev[b.length]
-    }
 }

@@ -1,9 +1,9 @@
 package com.youreyes.app.service
 
 import android.app.Notification
-import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationCompat
 import com.youreyes.app.network.PhoneEventSender
 
 /** The existing notification access also receives messages from the supported apps. */
@@ -20,14 +20,8 @@ class MediaControlListenerService : NotificationListenerService() {
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val now = System.currentTimeMillis()
         val style = if (!isCall && app != "Grab") {
-            val bundles = if (Build.VERSION.SDK_INT >= 33) {
-                extras.getParcelableArray(Notification.EXTRA_MESSAGES, android.os.Bundle::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                extras.getParcelableArray(Notification.EXTRA_MESSAGES)
-            }
-            if (bundles.isNullOrEmpty()) emptyList()
-            else Notification.MessagingStyle.Message.getMessagesFromBundleArray(bundles)
+            NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
+                ?.messages.orEmpty()
         } else emptyList()
         val group = if (extras.containsKey(Notification.EXTRA_IS_GROUP_CONVERSATION)) {
             extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)
@@ -36,9 +30,7 @@ class MediaControlListenerService : NotificationListenerService() {
         }
         if (style.isNotEmpty()) {
             val incoming = style.mapNotNull { message ->
-                @Suppress("DEPRECATION")
-                val sender = if (Build.VERSION.SDK_INT >= 28) message.senderPerson?.name else message.sender
-                sender?.let {
+                message.person?.name?.let {
                     AppNotice(
                         sbn.packageName, sbn.key, message.timestamp.takeIf { time -> time > 0 } ?: sbn.postTime,
                         it.toString(), message.text?.toString().orEmpty(),
