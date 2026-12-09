@@ -358,3 +358,50 @@ async def test_phone_message_event_uses_device_auth_and_pairing(
     assert accepted.status_code == 200
     assert accepted.json()["data"]["glasses_device_id"] == GLASSES_ID
     assert forwarded == [{**event, "device_id": GLASSES_ID}]
+
+
+async def test_sms_read_from_other_glasses_reaches_only_its_owner_phone(
+    api: AsyncClient, flow_settings: Settings, postgres_session_factory: AsyncSessionFactory
+) -> None:
+    """Glasses B reading SMS targets B's phone; A's phone cannot answer with its own inbox."""
+    other_user, other_phone, other_glasses = "user-other", "phone-other", "glasses-other"
+    registered = await api.post(
+        "/api/v1/device/register",
+        json={
+            "user_id": other_user,
+            "device_id": other_phone,
+            "platform": "android",
+            "push_token": "push-token-other",
+        },
+        headers=DEVICE,
+    )
+    assert registered.status_code == 200
+    linked = await api.post(
+        "/api/v1/device/glasses/link",
+        json={"user_id": other_user, "device_id": other_glasses},
+        headers=DEVICE,
+    )
+    assert linked.status_code == 200
+
+    request_id = str(uuid4())
+    accepted = await api.post(
+        "/api/v1/service/messages/sms/read",
+        json={"device_id": other_glasses, "request_id": request_id},
+        headers=PUBLIC,
+    )
+    assert accepted.status_code == 202
+    assert await DeliveryWorker(postgres_session_factory, flow_settings).run_once() == 1
+    row = await _row(postgres_session_factory, request_id)
+    assert (row.user_id, row.device_id) == (other_user, other_phone)
+
+    inbox = {
+        "messages": [
+            {"id": "a1", "from": "Mẹ", "text": "Tin của A", "received_at": "2026-12-09T01:00:00Z"}
+        ]
+    }
+    leaked = _report(request_id, action="sms_read", result=inbox)
+    response = await api.post("/api/v1/device/report", json=leaked, headers=DEVICE)
+    assert response.status_code == 404
+    status_after = await _status(api, request_id)
+    assert status_after["request_state"] == "processing"
+    assert "Tin của A" not in str(status_after)
