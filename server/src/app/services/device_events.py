@@ -61,6 +61,10 @@ class DeviceEventService:
                     if key in {"contact_id", "number_tail"}
                 }
             payload["caller"] = caller
+        elif event.type == "sms_received":
+            payload.update(sender=event.sender, number_tail=event.number_tail)
+        elif event.type in {"app_message_received", "app_call_incoming"}:
+            payload.update(app=event.app, sender=event.sender)
 
         try:
             await self._adapter.forward(payload)

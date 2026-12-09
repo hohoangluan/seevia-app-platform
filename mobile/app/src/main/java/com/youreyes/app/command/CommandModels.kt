@@ -18,7 +18,8 @@ enum class ActionType(val value: String) {
     CAPABILITIES_GET("capabilities_get"),
     CALL_ANSWER("call_answer"),
     CALL_REJECT("call_reject"),
-    CONTACT_SMS("contact_sms");
+    CONTACT_SMS("contact_sms"),
+    SMS_READ("sms_read");
 
     companion object {
         fun fromValue(value: String): ActionType? = entries.find { it.value == value }

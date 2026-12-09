@@ -7,7 +7,7 @@ Without credentials, or when Spotify is unreachable, it falls back to a
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import quote
 
 import httpx
@@ -29,6 +29,15 @@ _uri_cache: dict[str, str] = {}
 def search_uri(song: str) -> str:
     """Return the fallback URI that asks the Spotify app to search for ``song``."""
     return f"spotify:search:{quote(song.strip())}"
+
+
+def _is_match(track: dict[str, Any], title: str, artist: str) -> bool:
+    """Whether ``track`` carries the requested title and one of its artists the name."""
+    wanted = set(artist.casefold().split())
+    names = [str(a.get("name", "")).casefold() for a in track.get("artists", [])]
+    return title.casefold() in str(track.get("name", "")).casefold() and any(
+        wanted <= set(name.split()) for name in names
+    )
 
 
 class SpotifyCatalog:
@@ -66,6 +75,10 @@ class SpotifyCatalog:
         return uri
 
     async def _search(self, query: str) -> str | None:
+        # Vietnamese "<title> của <artist>": the connective skews Spotify's ranking
+        # towards covers, so search without it and prefer that artist's track.
+        head, found, tail = query.rpartition(" của ")
+        title, artist = (head, tail) if found else (query, "")
         client = self._client or httpx.AsyncClient(timeout=_TIMEOUT_SECONDS)
         try:
             token_response = await client.post(
@@ -80,7 +93,7 @@ class SpotifyCatalog:
 
             search_response = await client.get(
                 _SEARCH_URL,
-                params={"q": query, "type": "track", "limit": 1},
+                params={"q": f"{title} {artist}".strip(), "type": "track", "limit": 10},
                 headers={"Authorization": f"Bearer {token}"},
             )
             search_response.raise_for_status()
@@ -89,6 +102,8 @@ class SpotifyCatalog:
             if self._client is None:
                 await client.aclose()
 
+        if artist:
+            tracks = sorted(tracks, key=lambda track: not _is_match(track, title, artist))
         if tracks and isinstance(tracks[0].get("uri"), str):
             return str(tracks[0]["uri"])
         logger.info("Spotify returned no track for the requested song")

@@ -12,6 +12,7 @@ import com.spotify.sdk.android.auth.AuthorizationClient
 import com.spotify.sdk.android.auth.AuthorizationRequest
 import com.spotify.sdk.android.auth.AuthorizationResponse
 import com.youreyes.app.BuildConfig
+import com.youreyes.app.actions.stepTimeout
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -43,10 +44,10 @@ object SpotifyAppRemoteManager {
     private const val TAG = "SpotifyAppRemote"
 
     /** Longest we wait for the Spotify app to accept a connection. */
-    private const val CONNECT_TIMEOUT_MS = 8_000L
+    private const val CONNECT_TIMEOUT_MS = 4_000L
 
     /** Longest we wait, after play(), for Spotify to report our track un-paused. */
-    private const val PLAY_TIMEOUT_MS = 15_000L
+    private const val PLAY_TIMEOUT_MS = 5_000L
 
     data class PlayResult(
         val started: Boolean,
@@ -61,9 +62,10 @@ object SpotifyAppRemoteManager {
      * Blocking: the caller is a background FCM worker that must report a real
      * outcome, and there is nothing useful for it to do while it waits.
      */
-    fun playTrack(context: Context, trackUri: String): PlayResult {
-        val appRemote = connectBlocking(context)
-            ?: return PlayResult(false, null, null, "could not connect to the Spotify app")
+    fun playTrack(context: Context, trackUri: String, deadline: Long): PlayResult {
+        var refusal = "could not connect to the Spotify app"
+        val appRemote = connectBlocking(context, stepTimeout(deadline, CONNECT_TIMEOUT_MS)) { refusal = it }
+            ?: return PlayResult(false, null, null, refusal)
 
         return try {
             val latch = CountDownLatch(1)
@@ -87,7 +89,7 @@ object SpotifyAppRemoteManager {
                 }
             }
 
-            val settled = latch.await(PLAY_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            val settled = latch.await(stepTimeout(deadline, PLAY_TIMEOUT_MS), TimeUnit.MILLISECONDS)
             val uri = lastUri.get()
             val detail = when {
                 settled -> "playing"
@@ -211,7 +213,11 @@ object SpotifyAppRemoteManager {
      * `SpotifyAppRemote.connect()` must be called from the main looper; this is
      * invoked from an FCM worker thread, hence the hop.
      */
-    private fun connectBlocking(context: Context): SpotifyAppRemote? {
+    private fun connectBlocking(
+        context: Context,
+        timeoutMs: Long = CONNECT_TIMEOUT_MS,
+        onRefused: (String) -> Unit = {},
+    ): SpotifyAppRemote? {
         val params = ConnectionParams.Builder(BuildConfig.SPOTIFY_CLIENT_ID)
             .setRedirectUri(BuildConfig.SPOTIFY_REDIRECT_URI)
             // The first connection needs the user to authorise this app once.
@@ -223,6 +229,7 @@ object SpotifyAppRemoteManager {
         val latch = CountDownLatch(1)
         // Set on the main thread, read here: needs its own barrier.
         val connected = AtomicReference<SpotifyAppRemote?>(null)
+        val refused = AtomicReference<String?>(null)
 
         Handler(Looper.getMainLooper()).post {
             SpotifyAppRemote.connect(context, params, object : Connector.ConnectionListener {
@@ -233,14 +240,16 @@ object SpotifyAppRemoteManager {
 
                 override fun onFailure(error: Throwable) {
                     Log.w(TAG, "App Remote connection failed: ${error.message}")
+                    refused.set("${error.javaClass.simpleName}: ${error.message}")
                     latch.countDown()
                 }
             })
         }
 
-        if (!latch.await(CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
-            Log.w(TAG, "App Remote connection timed out after ${CONNECT_TIMEOUT_MS}ms")
+        if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+            Log.w(TAG, "App Remote connection timed out after ${timeoutMs}ms")
         }
+        refused.get()?.let(onRefused)
         return connected.get()
     }
 

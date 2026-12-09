@@ -32,6 +32,7 @@ from app.schemas.service_requests import (  # noqa: TC001
     RideConfirmRequest,
     RideQuoteRequest,
     ServiceRequest,
+    SmsReadRequest,
 )
 from app.services.operation import OperationService
 from app.workers.wake import WorkerWakeSignals, get_worker_wake_signals
@@ -39,8 +40,6 @@ from app.workers.wake import WorkerWakeSignals, get_worker_wake_signals
 router = APIRouter(prefix="/api/v1/service", tags=["service"])
 # Gọi điện của kính (scope calls:manage): start / {id}/hangup / {id}/answer, trả đồng bộ 200.
 router.include_router(call_service_router)
-# Nhắn tin của kính (cùng scope calls:manage): messages/send, messages/unread, messages/{id}/read.
-router.include_router(message_service_router)
 # Khẩn cấp của kính (cùng scope calls:manage): emergency/start, emergency/{id}/stop.
 router.include_router(emergency_service_router)
 
@@ -152,6 +151,12 @@ async def post_contact_sms(body: ContactSmsRequest, accept: Accept) -> AcceptedR
     return await accept(Action.CONTACT_SMS, body)
 
 
+@router.post("/messages/sms/read", **_ACCEPTED)
+async def post_sms_read(body: SmsReadRequest, accept: Accept) -> AcceptedResponse:
+    """Read recent unread SMS from the phone."""
+    return await accept(Action.SMS_READ, body)
+
+
 @router.post("/location/get", **_ACCEPTED)
 async def post_location_get(body: LocationGetRequest, accept: Accept) -> AcceptedResponse:
     """Read the phone's current location."""
@@ -174,3 +179,7 @@ async def post_call_answer(body: CallAnswerRequest, accept: Accept) -> AcceptedR
 async def post_call_reject(body: CallRejectRequest, accept: Accept) -> AcceptedResponse:
     """Reject the ringing call."""
     return await accept(Action.CALL_REJECT, body)
+
+
+# Đăng ký sau route SMS cố định để /messages/{id}/read không bắt nhầm /messages/sms/read.
+router.include_router(message_service_router)

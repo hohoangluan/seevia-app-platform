@@ -13,6 +13,7 @@ from app.actions import Operation
 # carries a latitude or longitude, so the bounds are defined exactly once.
 Latitude = Annotated[float, Field(ge=-90, le=90)]
 Longitude = Annotated[float, Field(ge=-180, le=180)]
+PhoneMessageApp = Literal["Zalo", "Messenger", "Telegram", "WhatsApp", "Viber", "Grab"]
 
 
 def _trim_and_reject_empty(value: str) -> str:

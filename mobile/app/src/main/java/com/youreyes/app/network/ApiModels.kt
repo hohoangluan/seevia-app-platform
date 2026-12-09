@@ -21,6 +21,9 @@ data class DeviceEventPayload(
     val deviceId: String,
     val type: String,
     val caller: IncomingCallerPayload? = null,
+    val app: String? = null,
+    val sender: String? = null,
+    val numberTail: String? = null,
 )
 
 /** Pairs a glasses `deviceId` (not this phone's id) to the app user. */

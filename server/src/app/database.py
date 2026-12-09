@@ -37,6 +37,7 @@ def build_async_engine(database_url: str, *, echo: bool = False) -> AsyncEngine:
     return create_async_engine(
         database_url,
         echo=echo,
+        hide_parameters=True,
         pool_pre_ping=True,
     )
 

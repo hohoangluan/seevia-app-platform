@@ -5,16 +5,20 @@ from enum import StrEnum
 from typing import Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from app.actions import Action
-from app.schemas.common import AwareUtcDatetime, TrimmedNonEmptyStr
+from app.schemas.common import AwareUtcDatetime, PhoneMessageApp, TrimmedNonEmptyStr
+from app.schemas.service_results import SmsReadResult
 
 _PHONE_LIKE_DIGITS = 5
 _INVALID_TAIL = "number_tail must contain exactly 3 or 4 digits"
 _PHONE_LIKE_NAME = "caller name must not contain a phone number"
 _CALLER_REQUIRED = "call_incoming requires caller"
-_CALLER_FORBIDDEN = "call_ended must not include caller"
+_CALLER_FORBIDDEN = "Only call_incoming may include caller"
+_SMS_METADATA_REQUIRED = "sms_received requires sender and number_tail only"
+_APP_METADATA_REQUIRED = "App notifications require app and sender only"
+_MESSAGE_METADATA_FORBIDDEN = "SIM call events must not include message metadata"
 
 
 class DevicePlatform(StrEnum):
@@ -87,6 +91,9 @@ class DeviceReportRequest(BaseModel):
         ):
             message = "failed reports require null result and an error"
             raise ValueError(message)
+        if self.action is Action.SMS_READ and self.result is not None:
+            validated = SmsReadResult.model_validate(self.result)
+            self.result = validated.model_dump(mode="json", by_alias=True, exclude_none=True)
         return self
 
 
@@ -125,16 +132,31 @@ class DeviceEventRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     device_id: TrimmedNonEmptyStr
-    type: Literal["call_incoming", "call_ended"]
+    type: Literal[
+        "call_incoming", "call_ended", "sms_received", "app_message_received", "app_call_incoming"
+    ]
     caller: IncomingCaller | None = None
+    app: PhoneMessageApp | None = None
+    sender: TrimmedNonEmptyStr | None = Field(default=None, max_length=160)
+    number_tail: str | None = Field(default=None, pattern=r"^[0-9]{3,4}$")
 
     @model_validator(mode="after")
-    def require_caller_for_incoming(self) -> Self:
-        """Keep call_incoming and call_ended payloads unambiguous."""
+    def validate_event_metadata(self) -> Self:
+        """Validate the metadata allowed for each event type."""
         if self.type == "call_incoming" and self.caller is None:
             raise ValueError(_CALLER_REQUIRED)
-        if self.type == "call_ended" and self.caller is not None:
+        if self.type != "call_incoming" and self.caller is not None:
             raise ValueError(_CALLER_FORBIDDEN)
+        if self.sender is not None and len(re.sub(r"\D", "", self.sender)) >= _PHONE_LIKE_DIGITS:
+            raise ValueError(_PHONE_LIKE_NAME)
+        if self.type == "sms_received":
+            if self.sender is None or self.number_tail is None or self.app is not None:
+                raise ValueError(_SMS_METADATA_REQUIRED)
+        elif self.type in {"app_message_received", "app_call_incoming"}:
+            if self.app is None or self.sender is None or self.number_tail is not None:
+                raise ValueError(_APP_METADATA_REQUIRED)
+        elif any(value is not None for value in (self.app, self.sender, self.number_tail)):
+            raise ValueError(_MESSAGE_METADATA_FORBIDDEN)
         return self
 
 

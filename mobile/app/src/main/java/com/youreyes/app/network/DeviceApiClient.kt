@@ -54,6 +54,9 @@ class DeviceApiClient {
                     },
                 )
             }
+            payload.app?.let { body.put("app", it) }
+            payload.sender?.let { body.put("sender", it) }
+            payload.numberTail?.let { body.put("number_tail", it) }
             request(baseUrl, "POST", "/api/v1/device/event", body, bearerToken)
             true
         }

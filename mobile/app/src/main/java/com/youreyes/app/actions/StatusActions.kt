@@ -55,6 +55,7 @@ class CapabilitiesGetHandler : ActionHandler {
                 "read_phone_state" to granted(Manifest.permission.READ_PHONE_STATE),
                 "call_phone" to granted(Manifest.permission.CALL_PHONE),
                 "send_sms" to granted(Manifest.permission.SEND_SMS),
+                "read_sms" to granted(Manifest.permission.READ_SMS),
                 "emergency_contact_set" to !emergencyContact.isNullOrBlank(),
             )
         )

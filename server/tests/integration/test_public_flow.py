@@ -14,6 +14,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, text, update
 
+from app.adapters.device_events import DeviceEventAdapter
 from app.application import create_app
 from app.database import get_db_session
 from app.models.enums import DeliveryState, RequestState
@@ -288,3 +289,72 @@ async def test_request_without_report_times_out_and_late_report_is_refused(
     assert final["request_state"] == RequestState.TIMED_OUT.value
     assert final["error"]["code"] == "REPORT_TIMEOUT"
     assert late.status_code == 409
+
+
+async def test_sms_read_accept_deliver_report(
+    api: AsyncClient, flow_settings: Settings, postgres_session_factory: AsyncSessionFactory
+) -> None:
+    """Exercise the SMS action check constraints and the entire phone report path."""
+    request_id = str(uuid4())
+    requested_at = datetime.now(UTC)
+    accepted = await api.post(
+        "/api/v1/service/messages/sms/read",
+        json={"device_id": GLASSES_ID, "request_id": request_id},
+        headers=PUBLIC,
+    )
+    accepted_at = datetime.now(UTC)
+    assert accepted.status_code == 202
+    assert accepted.json()["data"]["operation"] == "sms_read"
+    row = await _row(postgres_session_factory, request_id)
+    assert row.action == "sms_read"
+    assert row.params == {}
+    deadline = timedelta(seconds=20)
+    assert requested_at + deadline <= row.expires_at <= accepted_at + deadline
+    assert await DeliveryWorker(postgres_session_factory, flow_settings).run_once() == 1
+
+    message = {
+        "id": "1",
+        "from": "Viettel",
+        "text": "Tin mẫu",
+        "received_at": "2026-12-09T01:00:00Z",
+    }
+    invalid = _report(request_id, action="sms_read", result={"messages": [message] * 21})
+    rejected = await api.post("/api/v1/device/report", json=invalid, headers=DEVICE)
+    assert rejected.status_code == 400
+    assert rejected.json()["error"]["code"] == "INVALID_REQUEST"
+    assert "Tin mẫu" not in rejected.text
+    assert (await _status(api, request_id))["request_state"] == "processing"
+
+    notification = {**message, "id": "app:1", "from": "Grab", "app": "Grab", "title": "Đơn hàng"}
+    result = {"messages": [notification, message]}
+    report = _report(request_id, action="sms_read", result=result)
+    reported = await api.post("/api/v1/device/report", json=report, headers=DEVICE)
+    assert reported.status_code == 200
+    final = await _status(api, request_id)
+    assert final["request_state"] == "succeeded"
+    assert final["result"] == result
+
+
+async def test_phone_message_event_uses_device_auth_and_pairing(
+    api: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only metadata from an active paired phone reaches the glasses callback."""
+    forwarded: list[dict[str, object]] = []
+
+    async def capture(_adapter: DeviceEventAdapter, payload: dict[str, object]) -> None:
+        forwarded.append(payload)
+
+    monkeypatch.setattr(DeviceEventAdapter, "forward", capture)
+    event = {"device_id": PHONE_ID, "type": "sms_received", "sender": "Mẹ", "number_tail": "768"}
+    assert (await api.post("/api/v1/device/event", json=event)).status_code == 401
+    rejected = await api.post(
+        "/api/v1/device/event", json={**event, "text": "private"}, headers=DEVICE
+    )
+    assert rejected.status_code == 400
+    assert rejected.json()["error"]["code"] == "INVALID_REQUEST"
+    assert "private" not in rejected.text
+    assert not forwarded
+    accepted = await api.post("/api/v1/device/event", json=event, headers=DEVICE)
+    assert accepted.status_code == 200
+    assert accepted.json()["data"]["glasses_device_id"] == GLASSES_ID
+    assert forwarded == [{**event, "device_id": GLASSES_ID}]

@@ -118,6 +118,7 @@ components:
       - emergency_call
       - contact_call
       - contact_sms
+      - sms_read
       - location_get
       - capabilities_get
       - call_answer
@@ -154,11 +155,38 @@ components:
           enum:
           - call_incoming
           - call_ended
+          - sms_received
+          - app_message_received
+          - app_call_incoming
           title: Type
         caller:
           anyOf:
           - $ref: '#/components/schemas/IncomingCaller'
           - type: 'null'
+        app:
+          anyOf:
+          - type: string
+            enum:
+            - Zalo
+            - Messenger
+            - Telegram
+            - WhatsApp
+            - Viber
+            - Grab
+          - type: 'null'
+          title: App
+        sender:
+          anyOf:
+          - type: string
+            maxLength: 160
+          - type: 'null'
+          title: Sender
+        number_tail:
+          anyOf:
+          - type: string
+            pattern: ^[0-9]{3,4}$
+          - type: 'null'
+          title: Number Tail
       additionalProperties: false
       type: object
       required:

@@ -158,3 +158,39 @@ async def test_adapter_uses_distinct_internal_event_endpoint_and_bearer() -> Non
     assert seen["path"] == "/internal/device-events"
     assert seen["authorization"] == "Bearer callback-secret"
     assert b"request_id" not in cast("bytes", seen["body"])
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"type": "sms_received", "sender": "Mẹ", "number_tail": "768"},
+        {"type": "app_message_received", "app": "Zalo", "sender": "Mẹ"},
+        {"type": "app_call_incoming", "app": "WhatsApp", "sender": "Bố"},
+    ],
+)
+async def test_message_events_forward_only_sender_metadata(fields: dict[str, str]) -> None:
+    """Send only announcement metadata to the paired glasses."""
+    adapter = _Adapter()
+    service = DeviceEventService(_Devices(), _Glasses(), _Users("name"), adapter)  # type: ignore[arg-type]
+
+    event = DeviceEventRequest.model_validate({"device_id": "phone-1", **fields})
+    assert await service.forward(event) == "glasses-1"
+    assert adapter.payloads == [{"device_id": "glasses-1", **fields}]
+
+    with pytest.raises(ValidationError):
+        DeviceEventRequest.model_validate({"device_id": "phone-1", **fields, "text": "private"})
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"type": "sms_received", "sender": "0987654321", "number_tail": "321"},
+        {"type": "sms_received", "sender": "Mẹ"},
+        {"type": "app_message_received", "app": "SMS", "sender": "Mẹ"},
+        {"type": "app_call_incoming", "app": "Zalo", "sender": "Mẹ", "number_tail": "123"},
+    ],
+)
+def test_device_event_rejects_invalid_sender_metadata(fields: dict[str, str]) -> None:
+    """Reject missing or extraneous metadata and unsupported sources."""
+    with pytest.raises(ValidationError):
+        DeviceEventRequest.model_validate({"device_id": "phone-1", **fields})

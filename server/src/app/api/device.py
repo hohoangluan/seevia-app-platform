@@ -81,7 +81,7 @@ async def report_device_action(
 async def post_device_event(
     body: DeviceEventRequest, session: Session, settings: AppSettings
 ) -> OkResponse[DeviceEventData]:
-    """Forward an unsolicited phone event (incoming call) to the glasses server."""
+    """Forward an unsolicited phone call or message announcement to the glasses server."""
     service = DeviceEventService(
         DeviceRepository(session),
         GlassesDeviceRepository(session),

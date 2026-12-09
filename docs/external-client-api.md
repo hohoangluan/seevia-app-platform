@@ -118,6 +118,7 @@ Response lỗi tức thời (request bị từ chối trước khi thực thi):
 | `POST /api/v1/service/emergency/call` | `emergency_call` | Không có input ngoài trường chung |
 | `POST /api/v1/service/contact/call` | `contact_call` | Tên liên hệ |
 | `POST /api/v1/service/location/get` | `location_get` | Không có input ngoài trường chung |
+| `POST /api/v1/service/messages/sms/read` | `sms_read` | Không có input ngoài trường chung |
 | `POST /api/v1/service/capabilities` | `capabilities_get` | Không có input ngoài trường chung |
 | `POST /api/v1/service/call/answer` | `call_answer` | Không có input ngoài trường chung |
 | `POST /api/v1/service/call/reject` | `call_reject` | Không có input ngoài trường chung |
@@ -343,7 +344,7 @@ Mã lỗi: `LOCATION_PERMISSION_DENIED`, `CURRENT_LOCATION_UNAVAILABLE`.
 
 Kết quả cuối: `{"capabilities": {...}}` với các khóa `notification_listener`, `system_alert_window`,
 `battery_optimization_off`, `background_location` (`always` | `while_using` | `never`), `fine_location`,
-`read_contacts`, `read_phone_state`, `call_phone`, `send_sms`, `emergency_contact_set`.
+`read_contacts`, `read_phone_state`, `call_phone`, `send_sms`, `read_sms`, `emergency_contact_set`.
 
 ### 6.12. `POST /api/v1/service/call/answer` và `/call/reject` — Nghe / từ chối cuộc gọi đến
 
@@ -352,6 +353,21 @@ Gửi trong lúc điện thoại đang đổ chuông (sau sự kiện `call_inco
 Kết quả cuối: `{"call_state": "answered"}` hoặc `{"call_state": "rejected"}`.
 
 Mã lỗi: `NO_INCOMING_CALL`, `CALL_PERMISSION_DENIED`, `CALL_CONTROL_UNSUPPORTED`, `CALL_CONTROL_FAILED`.
+
+### 6.13. `POST /api/v1/service/messages/sms/read` — Đọc SMS và tin ứng dụng
+
+Request chỉ gồm `device_id` và `request_id`. Action `sms_read` có hạn 20 giây. Điện thoại gộp SMS chưa đọc với thông báo ứng dụng trong 48 giờ, mới nhất trước. Kết quả có tối đa 20 tin và mỗi nội dung tối đa 1000 ký tự.
+
+```json
+{"messages":[
+  {"id":"app:abc","from":"Grab","app":"Grab","title":"Đơn hàng","text":"Đang giao","received_at":"2026-12-09T01:01:00Z"},
+  {"id":"12","from":"Viettel","text":"Tin mẫu","received_at":"2026-12-09T01:00:00Z"}
+]}
+```
+
+Tin ứng dụng có `app` và có thể có `title` (Grab) hoặc `group` (chat nhóm). SMS từ danh bạ có thể có `number_tail` để phân biệt hai liên hệ trùng tên.
+
+`{"messages":[]}` là kết quả thành công. Điện thoại vẫn trả tin ứng dụng khi thiếu quyền đọc SMS. Nếu không có tin ứng dụng để trả thì thiếu quyền đọc SMS trả `SMS_READ_PERMISSION_DENIED` và lỗi đọc hộp thư trả `SMS_READ_FAILED`.
 
 ## 7. Tra trạng thái — `GET /api/v1/requests/{request_id}`
 
@@ -417,8 +433,17 @@ Không gắn với request nào. App Communication Server `POST` tới
 { "device_id": "glasses-123", "type": "call_ended" }
 ```
 
-Không bao giờ có số điện thoại đầy đủ; `caller` có thể chỉ còn `number_tail` hoặc rỗng
-tùy cài đặt riêng tư của người dùng.
+`caller` có thể chỉ còn `number_tail` hoặc rỗng tùy cài đặt riêng tư của người dùng. Các sự kiện tin đến mang thông tin để báo trên kính.
+
+```json
+{ "device_id": "glasses-123", "type": "sms_received", "sender": "Mẹ", "number_tail": "768" }
+```
+
+```json
+{ "device_id": "glasses-123", "type": "app_message_received", "app": "Zalo", "sender": "Mẹ" }
+```
+
+`app_call_incoming` có cùng các trường với `app_message_received`. Danh sách app hỗ trợ gồm Zalo, Messenger, Telegram, WhatsApp, Viber và Grab. Nội dung thông báo nằm trên điện thoại cho đến khi chạy `sms_read`.
 
 ## 9. Giới hạn phạm vi
 

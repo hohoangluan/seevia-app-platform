@@ -323,6 +323,38 @@ paths:
                   details: {}
       security:
       - PublicBearerAuth: []
+  /api/v1/service/messages/sms/read:
+    post:
+      summary: Sms Read
+      description: Describe the unread SIM SMS endpoint contract.
+      operationId: sms_read_api_v1_service_messages_sms_read_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SmsReadRequest'
+        required: true
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse_AcceptedData_'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: error
+                error:
+                  code: INVALID_REQUEST
+                  message: Invalid request
+                  details: {}
+      security:
+      - PublicBearerAuth: []
   /api/v1/service/location/get:
     post:
       summary: Location Get
@@ -516,6 +548,7 @@ components:
       - $ref: '#/components/schemas/EmergencyCallResult'
       - $ref: '#/components/schemas/ContactCallResult'
       - $ref: '#/components/schemas/ContactSmsResult'
+      - $ref: '#/components/schemas/SmsReadResult'
       - $ref: '#/components/schemas/LocationGetResult'
     CallAnswerRequest:
       properties:
@@ -1092,6 +1125,7 @@ components:
       - emergency_call
       - contact_call
       - contact_sms
+      - sms_read
       - location_get
       - capabilities_get
       - call_answer
@@ -1278,6 +1312,90 @@ components:
       - cancelled
       title: RideStatus
       description: Contract-defined ride confirmation states.
+    SmsMessage:
+      properties:
+        id:
+          type: string
+          title: Id
+        from:
+          type: string
+          title: From
+        text:
+          type: string
+          maxLength: 1000
+          title: Text
+        received_at:
+          type: string
+          format: date-time
+          title: Received At
+        app:
+          anyOf:
+          - type: string
+            enum:
+            - Zalo
+            - Messenger
+            - Telegram
+            - WhatsApp
+            - Viber
+            - Grab
+          - type: 'null'
+          title: App
+        title:
+          anyOf:
+          - type: string
+            maxLength: 160
+          - type: 'null'
+          title: Title
+        group:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Group
+        number_tail:
+          anyOf:
+          - type: string
+            pattern: ^[0-9]{3,4}$
+          - type: 'null'
+          title: Number Tail
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - from
+      - text
+      - received_at
+      title: SmsMessage
+      description: One phone message, with the sender formatted for speech by the phone.
+    SmsReadRequest:
+      properties:
+        device_id:
+          type: string
+          title: Device Id
+        request_id:
+          type: string
+          format: uuid
+          title: Request Id
+      additionalProperties: false
+      type: object
+      required:
+      - device_id
+      - request_id
+      title: SmsReadRequest
+      description: Read recent unread SMS from the phone.
+    SmsReadResult:
+      properties:
+        messages:
+          items:
+            $ref: '#/components/schemas/SmsMessage'
+          type: array
+          maxItems: 20
+          title: Messages
+      additionalProperties: false
+      type: object
+      required:
+      - messages
+      title: SmsReadResult
+      description: Recent unread SMS and app notifications ordered from newest to oldest.
     VolumeDirection:
       type: string
       enum:

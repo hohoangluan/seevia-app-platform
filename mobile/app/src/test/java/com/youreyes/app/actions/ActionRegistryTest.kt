@@ -14,7 +14,7 @@ class ActionRegistryTest {
     private val serverActions = setOf(
         "ride_quote", "ride_confirm", "music_play", "music_stop", "music_volume",
         "navigation_start", "navigation_stop", "emergency_call", "contact_call",
-        "location_get", "capabilities_get", "call_answer", "call_reject", "contact_sms",
+        "location_get", "capabilities_get", "call_answer", "call_reject", "contact_sms", "sms_read",
     )
 
     private fun errorCode(action: String, params: String = "{}"): String {
@@ -48,6 +48,7 @@ class ActionRegistryTest {
             "capabilities_get" to "INVALID_PARAMS",
             "call_answer" to "CALL_CONTROL_FAILED",
             "call_reject" to "CALL_CONTROL_FAILED",
+            "sms_read" to "SMS_READ_FAILED",
         )
         for ((action, code) in expected) {
             val params = if (action == "music_play") """{"song":"Lạc trôi"}""" else "{}"

@@ -56,9 +56,10 @@ server/ ── cập nhật trạng thái cuối ── POST callback tới serv
    POST kết quả (kèm `Idempotency-Key`), retry 10s/60s/5m/30m rồi dead-letter. Callback không bao giờ
    đổi trạng thái operation.
 
-Sự kiện tự phát từ điện thoại (cuộc gọi đến) đi đường riêng: `telephony/IncomingCallMonitor` →
-`POST /api/v1/device/event` → `services/device_events.py` lọc thông tin người gọi theo cài đặt riêng tư
-→ chuyển tới `<origin của CALLBACK_URL>/internal/device-events`.
+`IncomingCallMonitor`, `SmsReceivedReceiver` và `MediaControlListenerService` gửi sự kiện qua
+`POST /api/v1/device/event`. `services/device_events.py` xác định kính đã ghép, áp dụng cài đặt
+riêng tư cho người gọi SIM và chuyển sự kiện đến `<origin của CALLBACK_URL>/internal/device-events`.
+Thông báo tin đến chứa tên người gửi cùng tên ứng dụng hoặc số đuôi. Điện thoại trả nội dung qua `sms_read`.
 
 ## 3. Server (`server/src/app`)
 

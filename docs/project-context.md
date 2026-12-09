@@ -864,7 +864,7 @@ POST /api/v1/service/capabilities
 ```
 
 Request chỉ gồm hai trường chung `device_id` và `request_id`. Host phát action
-`capabilities_get` tới Android; kết quả cuối có đúng 10 khoá đóng:
+`capabilities_get` tới Android; kết quả cuối có 11 khoá:
 
 ```json
 {
@@ -878,6 +878,7 @@ Request chỉ gồm hai trường chung `device_id` và `request_id`. Host phát
     "read_phone_state": false,
     "call_phone": true,
     "send_sms": true,
+    "read_sms": true,
     "emergency_contact_set": false
   }
 }

@@ -28,16 +28,28 @@ private const val SPOTIFY_PACKAGE = "com.spotify.music"
 private const val SPOTIFY_BROWSER_SERVICE =
     "com.spotify.mediabrowserservice.mediabrowserservice.SpotifyMediaBrowserService"
 
-/** Whole `music_play` budget; stays under the server's 45s deadline. */
-private const val MUSIC_PLAY_BUDGET_MS = 38_000L
-private const val MUSIC_BROWSER_TIMEOUT_MS = 5_000L
+/**
+ * Whole `music_play` budget, counted from the first step; stays under the
+ * server's 12s deadline so the listener hears a real answer, not a timeout.
+ */
+internal const val MUSIC_PLAY_BUDGET_MS = 9_000L
+private const val MUSIC_BROWSER_TIMEOUT_MS = 2_000L
 private const val PLAYBACK_STOP_TIMEOUT_MS = 8_000L
 private const val PLAYBACK_POLL_INTERVAL_MS = 500L
 
 /** Audio must keep coming this long to count as playing (a 1-2s blip then pause is not). */
-private const val PLAYBACK_HOLD_MS = 4_000L
+private const val PLAYBACK_HOLD_MS = 1_500L
 private const val PLAY_NUDGE_WINDOW_MS = 20_000L
 private const val PLAY_NUDGE_INTERVAL_MS = 1_500L
+
+/** Time one step may take: its own [cap], never past [deadline]. */
+internal fun stepTimeout(deadline: Long, cap: Long, now: Long = System.currentTimeMillis()): Long =
+    (deadline - now).coerceIn(0L, cap)
+
+/** Spotify's answer when the user never granted this app App Remote access. */
+internal fun isSpotifyAuthFailure(detail: String): Boolean =
+    detail.contains("authorization is required", ignoreCase = true) ||
+        detail.contains("UserNotAuthorized", ignoreCase = true)
 
 /** `music_volume`: set an absolute level or step the media volume up/down by 10%. */
 class MusicVolumeHandler : ActionHandler {
@@ -110,15 +122,20 @@ class MusicPlayHandler : ActionHandler {
             "volume" to volume,
         )
 
+        val deadline = System.currentTimeMillis() + MUSIC_PLAY_BUDGET_MS
         val attempts = mutableListOf<String>()
         if (trackUri != null) {
-            val result = SpotifyAppRemoteManager.playTrack(context, trackUri)
+            val result = SpotifyAppRemoteManager.playTrack(context, trackUri, deadline)
             if (result.started) return playing(result.playingTitle)
+            // Without the grant the other routes only open Spotify on whatever it
+            // played last, so say what is wrong at once.
+            if (isSpotifyAuthFailure(result.detail)) {
+                return failure("MUSIC_ACCOUNT_NOT_CONNECTED", "Spotify has not authorised this app")
+            }
             attempts += "App Remote: ${result.detail}"
         }
 
-        val deadline = System.currentTimeMillis() + MUSIC_PLAY_BUDGET_MS
-        if (!playViaMediaBrowser(context, song, query)) {
+        if (!playViaMediaBrowser(context, song, query, deadline)) {
             val intent = if (trackUri != null) {
                 Intent(Intent.ACTION_VIEW, Uri.parse(trackUri))
             } else {
@@ -222,7 +239,7 @@ private fun searchExtras(query: SongQuery) = Bundle().apply {
 }
 
 /** Asks Spotify's MediaBrowserService to play; true when the command was delivered. */
-private fun playViaMediaBrowser(context: Context, song: String, query: SongQuery): Boolean {
+private fun playViaMediaBrowser(context: Context, song: String, query: SongQuery, deadline: Long): Boolean {
     val latch = CountDownLatch(1)
     var delivered = false
     Handler(Looper.getMainLooper()).post {
@@ -245,7 +262,7 @@ private fun playViaMediaBrowser(context: Context, song: String, query: SongQuery
         browser = MediaBrowser(context, ComponentName(SPOTIFY_PACKAGE, SPOTIFY_BROWSER_SERVICE), callback, null)
         runCatching { browser.connect() }.onFailure { latch.countDown() }
     }
-    latch.await(MUSIC_BROWSER_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+    latch.await(stepTimeout(deadline, MUSIC_BROWSER_TIMEOUT_MS), TimeUnit.MILLISECONDS)
     return delivered
 }
 

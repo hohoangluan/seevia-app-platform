@@ -140,6 +140,10 @@ class ContactSmsRequest(ServiceRequest):
     text: Annotated[TrimmedNonEmptyStr, Field(max_length=320)]
 
 
+class SmsReadRequest(ServiceRequest):
+    """Read recent unread SMS from the phone."""
+
+
 class LocationGetRequest(ServiceRequest):
     """Request the device's current location."""
 

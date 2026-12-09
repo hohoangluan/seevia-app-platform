@@ -31,7 +31,7 @@ Ký hiệu schema: `common` = `{user_id:string, request_id:uuid}`; `?` = trườ
 optional/conditional theo mô tả; literal được đặt trong dấu nháy; `A | B` là
 union đã được contract nêu rõ.
 
-## 9 Public function endpoints
+## Public function endpoints
 
 | Method + endpoint | Operation | Action | Timeout | Request schema (ngoài `common`) | Terminal `data.result` khi succeeded | Async error codes | Blocker Decision ID |
 |---|---|---|---:|---|---|---|---|
@@ -45,6 +45,7 @@ union đã được contract nêu rõ.
 | `POST /api/v1/service/emergency/call` | `emergency_call` | `emergency_call` | 21m; demo clock rút ngắn | Không có trường riêng | `{emergency_state:enum (chưa liệt kê; example "completed"),attempt:integer,answered:boolean,cycle:"calling_5min"/"paused_10min"/"stopped",contact:string (masked),sms_sent:boolean}` | `EMERGENCY_CONTACT_NOT_CONFIGURED`, `CURRENT_LOCATION_UNAVAILABLE`, `CALL_PERMISSION_DENIED`, `SMS_PERMISSION_DENIED`, `CALL_FAILED`, `SMS_FAILED` | `D-07`, `D-08` |
 | `POST /api/v1/service/contact/call` | `contact_call` | `contact_call` | 60s | `name:string` không rỗng | `{call_state:"calling",contact_name:string,phone_number:string (masked)}` | `CONTACT_NOT_FOUND`, `MULTIPLE_CONTACTS_FOUND`, `CONTACT_PERMISSION_DENIED`, `CALL_PERMISSION_DENIED`, `CALL_FAILED`; `MULTIPLE_CONTACTS_FOUND.details={candidates:[{name,phone_number(masked)}]}` | `D-07` |
 | `POST /api/v1/service/contact/sms` | `contact_sms` | `contact_sms` | 60s | `name:string` không rỗng, `text:string` không rỗng (≤320 ký tự) | `{contact_name:string,sms_sent:true}` | `CONTACT_NOT_FOUND`, `MULTIPLE_CONTACTS_FOUND`, `CONTACT_PERMISSION_DENIED`, `SMS_PERMISSION_DENIED`, `SMS_SEND_FAILED`; `MULTIPLE_CONTACTS_FOUND.details={candidates:[{name,phone_number(masked)}]}` | `D-07` |
+| `POST /api/v1/service/messages/sms/read` | `sms_read` | `sms_read` | 20s | Chỉ `device_id` và `request_id` | `{messages:[{id:string,from:string,text:string,received_at:datetime UTC}]}`, gộp SMS và thông báo ứng dụng, tối đa 20 tin mới nhất trước. Trường tùy chọn: `app`, `title`, `group`, `number_tail` | `SMS_READ_PERMISSION_DENIED`, `SMS_READ_FAILED` | — |
 
 ## Public Status và Internal Device API
 

@@ -39,6 +39,7 @@ _BODIES: dict[Action, dict[str, Any]] = {
     Action.NAVIGATION_STOP: {"navigation_id": "nav-1"},
     Action.EMERGENCY_CALL: {},
     Action.CONTACT_CALL: {"name": "Mẹ"},
+    Action.SMS_READ: {},
     Action.CONTACT_SMS: {"name": "em iu", "text": "con về"},
     Action.LOCATION_GET: {},
     Action.CAPABILITIES_GET: {},
@@ -197,3 +198,17 @@ async def test_service_errors_use_the_public_error_envelope(
     assert response.status_code == status_code
     assert response.json()["status"] == "error"
     assert response.json()["error"]["code"] == code
+
+
+async def test_sms_read_rejects_sender_filter(
+    http: AsyncClient, fake_service: FakeOperationService
+) -> None:
+    """Reading SMS takes only the shared request fields."""
+    response = await http.post(
+        "/api/v1/service/messages/sms/read",
+        json={"device_id": "glasses-1", "request_id": str(uuid4()), "from": "Viettel"},
+        headers=_AUTH,
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+    assert fake_service.calls == []

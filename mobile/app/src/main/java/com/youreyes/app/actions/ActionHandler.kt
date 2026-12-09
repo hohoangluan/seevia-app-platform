@@ -49,6 +49,7 @@ class ActionRegistry(
                 ActionType.CALL_ANSWER -> CallAnswerHandler()
                 ActionType.CALL_REJECT -> CallRejectHandler()
                 ActionType.CONTACT_SMS -> ContactSmsHandler()
+                ActionType.SMS_READ -> SmsReadHandler()
             }
         }
     }

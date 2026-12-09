@@ -22,6 +22,7 @@ from app.schemas.service_requests import (
     NavigationStopRequest,
     RideConfirmRequest,
     RideQuoteRequest,
+    SmsReadRequest,
 )
 from app.schemas.service_results import ActionResult
 
@@ -160,6 +161,17 @@ async def contact_call(_request: ContactCallRequest) -> Never:
 )
 async def contact_sms(_request: ContactSmsRequest) -> Never:
     """Describe the contact SMS endpoint contract."""
+    _contract_only()
+
+
+@router.post(
+    "/api/v1/service/messages/sms/read",
+    response_model=AcceptedResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses=PUBLIC_VALIDATION_RESPONSE,
+)
+async def sms_read(_request: SmsReadRequest) -> Never:
+    """Describe the unread SIM SMS endpoint contract."""
     _contract_only()
 
 

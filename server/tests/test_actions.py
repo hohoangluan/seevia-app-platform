@@ -7,9 +7,9 @@ from app.actions import ACTION_ROUTE_MAP, ACTION_ROUTES, Action, HttpMethod, Ope
 EXPECTED_ROUTES = (
     ("/api/v1/service/ride/quote", Operation.RIDE_QUOTE, Action.RIDE_QUOTE, 60),
     ("/api/v1/service/ride/confirm", Operation.RIDE_CONFIRM, Action.RIDE_CONFIRM, 90),
-    ("/api/v1/service/music/play", Operation.MUSIC_PLAY, Action.MUSIC_PLAY, 45),
-    ("/api/v1/service/music/stop", Operation.MUSIC_STOP, Action.MUSIC_STOP, 30),
-    ("/api/v1/service/music/volume", Operation.MUSIC_VOLUME, Action.MUSIC_VOLUME, 30),
+    ("/api/v1/service/music/play", Operation.MUSIC_PLAY, Action.MUSIC_PLAY, 12),
+    ("/api/v1/service/music/stop", Operation.MUSIC_STOP, Action.MUSIC_STOP, 12),
+    ("/api/v1/service/music/volume", Operation.MUSIC_VOLUME, Action.MUSIC_VOLUME, 10),
     (
         "/api/v1/service/navigation/start",
         Operation.NAVIGATION_START,
@@ -30,6 +30,7 @@ EXPECTED_ROUTES = (
     ),
     ("/api/v1/service/contact/call", Operation.CONTACT_CALL, Action.CONTACT_CALL, 60),
     ("/api/v1/service/contact/sms", Operation.CONTACT_SMS, Action.CONTACT_SMS, 60),
+    ("/api/v1/service/messages/sms/read", Operation.SMS_READ, Action.SMS_READ, 20),
     ("/api/v1/service/location/get", Operation.LOCATION_GET, Action.LOCATION_GET, 30),
     (
         "/api/v1/service/capabilities",
@@ -59,8 +60,8 @@ def test_public_route_maps_to_fixed_action_and_timeout(
 
 def test_mapping_covers_each_operation_and_action_once() -> None:
     """Keep every action and operation enum value covered one-to-one."""
-    assert len(ACTION_ROUTES) == 14
-    assert len(ACTION_ROUTE_MAP) == 14
+    assert len(ACTION_ROUTES) == 15
+    assert len(ACTION_ROUTE_MAP) == 15
     assert {route.operation for route in ACTION_ROUTES} == set(Operation)
     assert {route.action for route in ACTION_ROUTES} == set(Action)
 

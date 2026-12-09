@@ -3,9 +3,9 @@
 from enum import StrEnum
 from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.common import AwareUtcDatetime, Latitude, Longitude
+from app.schemas.common import AwareUtcDatetime, Latitude, Longitude, PhoneMessageApp
 
 
 class PriceEstimate(BaseModel):
@@ -156,6 +156,40 @@ class ContactSmsResult(BaseModel):
     sms_sent: Literal[True]
 
 
+class SmsMessage(BaseModel):
+    """One phone message, with the sender formatted for speech by the phone."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    sender: str = Field(alias="from")
+    text: str = Field(max_length=1000)
+    received_at: AwareUtcDatetime
+    app: PhoneMessageApp | None = Field(default=None, exclude_if=lambda value: value is None)
+    title: str | None = Field(default=None, max_length=160, exclude_if=lambda value: value is None)
+    group: bool | None = Field(default=None, exclude_if=lambda value: value is None)
+    number_tail: str | None = Field(
+        default=None, pattern=r"^[0-9]{3,4}$", exclude_if=lambda value: value is None
+    )
+
+
+class SmsReadResult(BaseModel):
+    """Recent unread SMS and app notifications ordered from newest to oldest."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    messages: list[SmsMessage] = Field(max_length=20)
+
+    @model_validator(mode="after")
+    def validate_newest_first(self) -> Self:
+        """Require descending timestamps while allowing ties."""
+        for current, following in zip(self.messages, self.messages[1:], strict=False):
+            if current.received_at < following.received_at:
+                message = "SMS messages must be ordered newest first"
+                raise ValueError(message)
+        return self
+
+
 class LocationGetResult(BaseModel):
     """Final result of a device location lookup."""
 
@@ -178,5 +212,6 @@ type ActionResult = (
     | EmergencyCallResult
     | ContactCallResult
     | ContactSmsResult
+    | SmsReadResult
     | LocationGetResult
 )

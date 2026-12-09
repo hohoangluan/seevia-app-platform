@@ -15,10 +15,8 @@ import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.youreyes.app.calls.ActiveVoipCall
-import com.youreyes.app.core.AppConfig
-import com.youreyes.app.network.DeviceEventPayload
+import com.youreyes.app.network.PhoneEventSender
 import com.youreyes.app.network.IncomingCallerPayload
-import com.youreyes.app.network.DeviceApiClient
 import java.util.concurrent.Executors
 
 /**
@@ -32,7 +30,6 @@ import java.util.concurrent.Executors
  */
 object IncomingCallMonitor {
     private const val TAG = "IncomingCallMonitor"
-    private val networkExecutor = Executors.newSingleThreadExecutor()
     private val stateExecutor = Executors.newSingleThreadScheduledExecutor()
     private val lock = Any()
 
@@ -40,6 +37,7 @@ object IncomingCallMonitor {
     private var started = false
     private var ringing = false
     private var incomingSent = false
+    private var callGeneration = 0
     private var rawIncomingNumber: String? = null
     private var callback: Any? = null
 
@@ -107,32 +105,39 @@ object IncomingCallMonitor {
             return
         }
 
-        val shouldSendEnded = synchronized(lock) {
-            val send = ringing || incomingSent
+        synchronized(lock) {
             ringing = false
-            incomingSent = false
             rawIncomingNumber = null
-            send
+            if (state == TelephonyManager.CALL_STATE_IDLE) {
+                callGeneration++
+                if (incomingSent) sendEvent("call_ended", null)
+                incomingSent = false
+            }
         }
-        if (shouldSendEnded) sendEvent("call_ended", null)
     }
 
     private fun emitIncomingIfReady(forceUnknown: Boolean = false) {
-        val pair = synchronized(lock) {
+        val (context, number, generation) = synchronized(lock) {
             if (!ringing || incomingSent) return
             val number = rawIncomingNumber
             if (number.isNullOrBlank() && !forceUnknown) return
             incomingSent = true
-            appContext to number
+            Triple(appContext ?: return, number, callGeneration)
         }
-        val context = pair.first ?: return
-        val caller = buildPrivacySafeCaller(context, pair.second)
+        val caller = try {
+            buildPrivacySafeCaller(context, number)
+        } catch (_: RuntimeException) {
+            IncomingCallerPayload(numberTail = number?.filter { it in '0'..'9' }?.takeLast(4)
+                ?.takeIf { it.length >= 3 })
+        }
         Log.i(
             TAG,
             "Queue call_incoming: contact=${caller.contactId != null} " +
                 "tailDigits=${caller.numberTail?.length ?: 0}",
         )
-        sendEvent("call_incoming", caller)
+        synchronized(lock) {
+            if (callGeneration == generation) sendEvent("call_incoming", caller)
+        }
     }
 
     private fun sendEvent(type: String, caller: IncomingCallerPayload?) {
@@ -142,21 +147,7 @@ object IncomingCallMonitor {
             return
         }
         val context = appContext ?: return
-        val prefs = context.getSharedPreferences(AppConfig.PREFS_NAME, Context.MODE_PRIVATE)
-        val deviceId = prefs.getString(AppConfig.KEY_DEVICE_ID, null)
-        val baseUrl = prefs.getString(AppConfig.KEY_BASE_URL, null)
-        val bearerToken = prefs.getString(AppConfig.KEY_BEARER_TOKEN, null)
-        if (deviceId.isNullOrBlank() || baseUrl.isNullOrBlank() || bearerToken.isNullOrBlank()) {
-            Log.w(TAG, "Call event not sent: device registration settings are incomplete")
-            return
-        }
-        networkExecutor.execute {
-            DeviceApiClient().sendEvent(
-                baseUrl,
-                bearerToken,
-                DeviceEventPayload(deviceId = deviceId, type = type, caller = caller),
-            ).onFailure { Log.w(TAG, "Failed to send $type", it) }
-        }
+        PhoneEventSender.send(context, type, caller = caller)
     }
 
     private fun buildPrivacySafeCaller(context: Context, fullNumber: String?): IncomingCallerPayload {

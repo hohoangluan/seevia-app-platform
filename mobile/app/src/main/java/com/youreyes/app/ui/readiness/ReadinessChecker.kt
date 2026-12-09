@@ -30,7 +30,8 @@ object ReadinessChecker {
             backgroundLocation = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
                 hasPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION),
             contacts = hasPermission(context, Manifest.permission.READ_CONTACTS),
-            sms = hasPermission(context, Manifest.permission.SEND_SMS),
+            sms = hasPermission(context, Manifest.permission.SEND_SMS) &&
+                hasPermission(context, Manifest.permission.READ_SMS),
             call = hasPermission(context, Manifest.permission.CALL_PHONE),
             phoneState = hasPermission(context, Manifest.permission.READ_PHONE_STATE),
             emergencyContactSet = !AppConfig.prefs(context)

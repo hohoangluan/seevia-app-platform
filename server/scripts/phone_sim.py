@@ -56,6 +56,7 @@ DEFAULT_SCENARIO: dict[str, Any] = {
     "emergency_contact": "0903333333",  # AppConfig.KEY_EMERGENCY_CONTACT: số hoặc tên danh bạ
     "incoming_call": False,  # True: call_answer/call_reject thành công (có cuộc gọi đang đổ chuông)
     "geocode_fails": False,
+    "sms_messages": [],  # tin giả, dùng cùng các trường với result sms_read
     "capabilities": {},  # ghi đè từng khoá của capabilities_get
 }
 STREAM_MAX = 15  # AudioManager.getStreamMaxVolume(STREAM_MUSIC) điển hình
@@ -296,6 +297,16 @@ class PhoneSim:
                 "contact_name": match_name,  # tên LƯU trong danh bạ, không phải tên người dùng nói
                 "phone_number": _mask(number),
             }
+        if action == "sms_read":
+            if not (self.sc.get("capabilities") or {}).get("read_sms", True):
+                return self._err("SMS_READ_PERMISSION_DENIED", "READ_SMS permission not granted")
+            try:
+                from app.schemas.service_results import SmsReadResult  # noqa: PLC0415
+
+                inbox = SmsReadResult.model_validate({"messages": self.sc.get("sms_messages", [])})
+            except ValueError:
+                return self._err("SMS_READ_FAILED", "Invalid simulated SMS inbox")
+            return True, inbox.model_dump(mode="json", by_alias=True)
         if action == "contact_sms":  # CallActions.kt ContactSmsHandler
             name = str(p.get("name", "")).strip()
             text = str(p.get("text", "")).strip()
@@ -442,6 +453,7 @@ class PhoneSim:
                 "read_phone_state": True,
                 "call_phone": True,
                 "send_sms": True,
+                "read_sms": True,
                 "emergency_contact_set": bool(str(self.sc.get("emergency_contact") or "").strip()),
             }
             caps.update(self.sc.get("capabilities") or {})

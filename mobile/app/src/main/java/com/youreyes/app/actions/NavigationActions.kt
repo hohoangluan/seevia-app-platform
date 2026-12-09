@@ -1,5 +1,7 @@
 package com.youreyes.app.actions
 
+import android.app.NotificationManager
+import android.os.Build
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -38,7 +40,11 @@ class NavigationStartHandler : ActionHandler {
         val address = place.address ?: target
         // Open Maps straight away (full-screen intent: opens by itself when the screen is off or locked) so its
         // turn-by-turn voice starts without the blind user having to find and tap a notification.
-        if (!NotificationManagerCompat.from(context).areNotificationsEnabled() || !canOpen(context, openIntent)) {
+        val fullScreenAllowed = Build.VERSION.SDK_INT < 34 ||
+            context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled() || !canOpen(context, openIntent) ||
+            !canOpenByItself(Build.VERSION.SDK_INT, fullScreenAllowed)
+        ) {
             return failure("NAVIGATION_PROVIDER_ERROR", "Could not open Google Maps")
         }
         launchUiIntent(context, openIntent, "Chỉ đường tới $address", "Google Maps, đi bộ")
@@ -76,3 +82,6 @@ class NavigationStopHandler : ActionHandler {
         return success("navigation_id" to navigationId, "navigation_state" to "stopped")
     }
 }
+
+/** Without full-screen alerts Android only posts a notification, which a blind user never sees. */
+internal fun canOpenByItself(sdk: Int, fullScreenAllowed: Boolean): Boolean = sdk < 34 || fullScreenAllowed
