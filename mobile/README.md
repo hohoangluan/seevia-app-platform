@@ -1,7 +1,7 @@
 # Your Eyes — ứng dụng điện thoại
 
 App Android nhận lệnh từ App Communication Server qua FCM, thực thi trên điện thoại
-(gọi điện/SMS/SOS qua SIM, đọc SMS và tin ứng dụng, nhạc Spotify, Google Maps, Grab, vị trí, nghe/từ chối cuộc gọi) và báo kết quả về server.
+(gọi điện/SMS/SOS qua SIM, đọc SMS và tin ứng dụng, nhạc Spotify, dẫn đường đi bộ, Grab, vị trí, nghe/từ chối cuộc gọi) và báo kết quả về server.
 Luồng chi tiết: [`../docs/architecture.md`](../docs/architecture.md).
 
 ## Cấu trúc (`app/src/main/java/com/youreyes/app`)
@@ -52,6 +52,11 @@ gửi lại report, giữ `details`, bỏ sau 8 lần), mapping action, và UI s
 3. Hồ sơ → Kính Your Eyes: ghép `device_id` của kính.
 4. An toàn: đặt người thân nhận cuộc gọi + SMS khẩn cấp (số hoặc tên trong danh bạ).
 
-App thật cần cài sẵn: Spotify (đã đăng nhập), Google Maps, Grab. Thiếu app nào thì action
-tương ứng báo lỗi rõ ràng (`MUSIC_ACCOUNT_NOT_CONNECTED`, `NAVIGATION_PROVIDER_ERROR`,
-`RIDE_PROVIDER_ERROR`) thay vì báo thành công giả.
+Dẫn đường SeeVia cần bật GPS và cấp vị trí **chính xác**. Để kính bắt đầu dẫn
+đường khi màn hình khóa trên Android mới, cấp quyền **Cho phép mọi lúc** và giữ
+thông báo của app. Dịch vụ vị trí hiển thị thông báo khi đang gửi GPS. Khi
+kính dừng hoặc mất phiên, điện thoại ngừng gửi GPS.
+[Xem yêu cầu của Android đối với dịch vụ vị trí](https://developer.android.com/develop/background-work/services/fgs/service-types#location).
+
+Spotify cần tài khoản đã đăng nhập. Grab cần app tương ứng. Kiểu dẫn đường
+`provider=google` cũ vẫn dùng ứng dụng bản đồ.

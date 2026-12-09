@@ -25,6 +25,7 @@
 
     <!-- ── Location ─────────────────────────────────────────────────── -->
     <!-- navigation_start: pass current location to Google Maps -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- emergency_call runs from a background FCM push, not the foreground app;
@@ -140,6 +141,11 @@
         <!--
             FCM Receiver — receives push commands from backend via Firebase.
         -->
+        <service
+            android:name=".service.WalkingLocationService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
         <service
             android:name=".command.FcmPushReceiver"
             android:exported="false">

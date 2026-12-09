@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationManagerCompat
 import org.json.JSONObject
+import com.youreyes.app.service.WalkingLocationService
 import java.util.UUID
 
 private const val MAPS_PACKAGE = "com.google.android.apps.maps"
@@ -24,6 +25,30 @@ class NavigationStartHandler : ActionHandler {
             return failure("NAVIGATION_START_FAILED", "Invalid navigation_start params: ${it.message}")
         }
         val destination = json.optJSONObject("destination")
+        if (json.optString("provider") == "self") {
+            val id = json.optString("navigation_id")
+            val target = destination ?: return failure("INVALID_DESTINATION", "Missing destination")
+            if (runCatching { UUID.fromString(id).toString() }.getOrNull() != id) {
+                return failure("NAVIGATION_START_FAILED", "Invalid navigation ID")
+            }
+            if (!hasPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION)) {
+                return failure("LOCATION_PERMISSION_DENIED", "Precise location is required")
+            }
+            val issuedAt = json.optLong("navigation_issued_at_ms")
+            if (issuedAt <= 0 || !WalkingLocationService.start(context, id, issuedAt)) {
+                return failure("CURRENT_LOCATION_UNAVAILABLE", "Could not start foreground GPS")
+            }
+            return success(
+                "navigation_id" to id,
+                "navigation_state" to "navigating",
+                "travel_mode" to "walking",
+                "destination" to mapOf(
+                    "address" to (target.optString("address").takeIf { !target.isNull("address") } ?: JSONObject.NULL),
+                    "lat" to (target.optDouble("lat").takeIf { it.isFinite() } ?: JSONObject.NULL),
+                    "lng" to (target.optDouble("lng").takeIf { it.isFinite() } ?: JSONObject.NULL),
+                ),
+            )
+        }
         val target = NavigationUrls.target(destination)
             ?: return failure("INVALID_DESTINATION", "destination needs an address or lat/lng")
         val place = ResolvedPlace.from(context, destination)
@@ -72,6 +97,9 @@ class NavigationStopHandler : ActionHandler {
         if (context == null) return failure("NAVIGATION_STOP_FAILED", "No context available")
         val navigationId = runCatching { JSONObject(paramsJson).optString("navigation_id") }
             .getOrDefault("").trim()
+        if (WalkingLocationService.stop(context, navigationId)) {
+            return success("navigation_id" to navigationId, "navigation_state" to "stopped")
+        }
         val sessions = ActionSessions(context)
         val session = sessions.get(ActionSessions.NAVIGATION, navigationId)
             ?: return failure("NAVIGATION_NOT_FOUND", "No navigation '$navigationId' on this phone")

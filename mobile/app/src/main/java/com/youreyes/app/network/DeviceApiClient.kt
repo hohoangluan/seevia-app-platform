@@ -53,6 +53,16 @@ class DeviceApiClient {
             true
         }
 
+    internal fun sendNavigationLocation(
+        baseUrl: String, bearerToken: String, fix: NavigationLocationPayload,
+    ): Result<Boolean> = runCatching {
+        val body = JSONObject().put("device_id", fix.deviceId).put("navigation_id", fix.navigationId)
+            .put("lat", fix.lat).put("lng", fix.lng).put("accuracy_m", fix.accuracyM.toDouble())
+            .put("captured_at", fix.capturedAt)
+        request(baseUrl, "POST", "/api/v1/device/navigation/location", body, bearerToken, timeoutMs = 2_500)
+            .getJSONObject("data").getBoolean("active")
+    }
+
     fun sendEvent(baseUrl: String, bearerToken: String, payload: DeviceEventPayload): Result<Boolean> =
         runCatching {
             val body = JSONObject().put("device_id", payload.deviceId).put("type", payload.type)
@@ -168,12 +178,13 @@ class DeviceApiClient {
         path: String,
         body: JSONObject? = null,
         bearerToken: String? = null,
+        timeoutMs: Int = TIMEOUT_MS,
     ): JSONObject {
         val conn = URL("${baseUrl.trimEnd('/')}$path").openConnection() as HttpURLConnection
         try {
             conn.requestMethod = method
-            conn.connectTimeout = TIMEOUT_MS
-            conn.readTimeout = TIMEOUT_MS
+            conn.connectTimeout = timeoutMs
+            conn.readTimeout = timeoutMs
             bearerToken?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
             if (body != null) {
                 conn.setRequestProperty("Content-Type", "application/json")

@@ -80,3 +80,14 @@ data class SupportTicketResult(
     val category: String,
     val createdAt: String,
 )
+
+
+/** Body of POST /api/v1/device/navigation/location. */
+internal data class NavigationLocationPayload(
+    val deviceId: String,
+    val navigationId: String,
+    val lat: Double,
+    val lng: Double,
+    val accuracyM: Float,
+    val capturedAt: String,
+)
