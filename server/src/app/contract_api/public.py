@@ -1,12 +1,19 @@
 """Public contract-only routers for OpenAPI generation."""
 
-from typing import Any, Final, Never
+from typing import Annotated, Any, Final, Never
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from fastapi.security import HTTPBearer
 
-from app.schemas.common import AcceptedResponse, ErrorResponse, OkResponse, RequestStatusData
+from app.schemas.care import GlassesContactsData
+from app.schemas.common import (
+    AcceptedResponse,
+    ErrorResponse,
+    OkResponse,
+    RequestStatusData,
+    TrimmedNonEmptyStr,
+)
 from app.schemas.service_requests import (
     CallAnswerRequest,
     CallRejectRequest,
@@ -216,6 +223,31 @@ async def call_reject(_request: CallRejectRequest) -> Never:
 )
 async def capabilities_get(_request: CapabilitiesGetRequest) -> Never:
     """Describe the Android capability snapshot endpoint contract."""
+    _contract_only()
+
+
+@router.get(
+    "/api/v1/service/messages/contacts",
+    response_model=OkResponse[GlassesContactsData],
+    responses={
+        **PUBLIC_VALIDATION_RESPONSE,
+        401: {
+            "description": "Missing or invalid public token",
+            "content": {"application/json": {"example": {"detail": "UNAUTHORIZED"}}},
+        },
+        403: {
+            "description": "Public token lacks calls:manage",
+            "content": {"application/json": {"example": {"detail": "FORBIDDEN"}}},
+        },
+        404: {"model": ErrorResponse, "description": "Glasses not linked to the requested owner"},
+    },
+)
+async def list_contacts(
+    glasses_device_id: Annotated[TrimmedNonEmptyStr, Query()],
+    user_id: Annotated[TrimmedNonEmptyStr | None, Query()] = None,
+) -> Never:
+    """List active care contacts in priority order. Requires calls:manage."""
+    del glasses_device_id, user_id
     _contract_only()
 
 

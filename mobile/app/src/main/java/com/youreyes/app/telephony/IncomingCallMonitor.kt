@@ -14,7 +14,6 @@ import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.core.content.ContextCompat
-import com.youreyes.app.calls.ActiveVoipCall
 import com.youreyes.app.network.PhoneEventSender
 import com.youreyes.app.network.IncomingCallerPayload
 import java.util.concurrent.Executors
@@ -141,11 +140,6 @@ object IncomingCallMonitor {
     }
 
     private fun sendEvent(type: String, caller: IncomingCallerPayload?) {
-        // The app's own internet call is not a SIM call; never tell the glasses it is.
-        if (!shouldReportSimCall(ActiveVoipCall.isActive)) {
-            Log.i(TAG, "Skip $type: an internet call is active")
-            return
-        }
         val context = appContext ?: return
         PhoneEventSender.send(context, type, caller = caller)
     }
@@ -203,13 +197,6 @@ object IncomingCallMonitor {
         }
     }
 }
-
-/**
- * Whether a handset call-state change may be reported to the glasses as a SIM call. False while
- * the app's own VoIP call is live (self-managed Telecom calls normally leave TelephonyManager
- * alone, but some devices still flip it; the app must not announce its own call to itself).
- */
-fun shouldReportSimCall(voipActive: Boolean): Boolean = !voipActive
 
 /** Starts the process for protected PHONE_STATE broadcasts and supplies the number half. */
 class PhoneStateBroadcastReceiver : BroadcastReceiver() {

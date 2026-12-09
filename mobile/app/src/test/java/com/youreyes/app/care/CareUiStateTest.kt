@@ -1,6 +1,5 @@
 package com.youreyes.app.care
 
-import com.youreyes.app.calls.CareLink
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -22,7 +21,7 @@ class CareUiStateTest {
 
     @Test
     fun groups_four_sample_links() {
-        val state = CareUiState.from(listOf(relativePending, relativeActive, ownerActive, ownerPending), "user-me")
+        val state = CareUiState.from(listOf(relativePending, relativeActive, ownerActive, ownerPending))
         assertEquals(listOf("a"), state.pendingToAccept.map { it.id })
         assertEquals(listOf("b"), state.myGlassesOwners.map { it.id })
         assertEquals(setOf("c", "d"), state.myRelatives.map { it.id }.toSet())
@@ -33,7 +32,6 @@ class CareUiStateTest {
     fun revoked_links_never_appear() {
         val state = CareUiState.from(
             listOf(link("x", "relative", "revoked"), link("y", "owner", "revoked"), relativeActive),
-            "user-me",
         )
         assertEquals(listOf("b"), state.myGlassesOwners.map { it.id })
         assertTrue(state.pendingToAccept.isEmpty())
@@ -42,15 +40,14 @@ class CareUiStateTest {
 
     @Test
     fun only_revoked_is_empty() {
-        assertTrue(CareUiState.from(listOf(link("x", "owner", "revoked")), "me").isEmpty)
-        assertTrue(CareUiState.from(emptyList(), "me").isEmpty)
+        assertTrue(CareUiState.from(listOf(link("x", "owner", "revoked"))).isEmpty)
+        assertTrue(CareUiState.from(emptyList()).isEmpty)
     }
 
     @Test
-    fun relatives_are_listed_by_call_priority() {
+    fun relatives_are_listed_by_priority() {
         val state = CareUiState.from(
             listOf(link("late", "owner", "active", "Bố", priority = 5), link("first", "owner", "active", "Mẹ", priority = 0)),
-            "me",
         )
         assertEquals(listOf("first", "late"), state.myRelatives.map { it.id })
     }

@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 
 from app.workers.callback import CallbackWorker
 from app.workers.delivery import DeliveryWorker
-from app.workers.emergency import EmergencyWorker
 from app.workers.timeout import TimeoutWorker
 from app.workers.usage_rollup import UsageRollupWorker
 from app.workers.wake import WorkerWakeSignals
@@ -44,7 +43,7 @@ class WorkerRunner:
         return self._started and any(not t.done() for t in self._tasks)
 
     def start(self) -> None:
-        """Spawn background tasks for delivery, timeout, callback, and emergency workers."""
+        """Spawn background tasks for delivery, timeout, callback and usage rollup workers."""
         if self._started:
             return
 
@@ -52,14 +51,9 @@ class WorkerRunner:
         delivery_worker = DeliveryWorker(
             self._session_factory, self._settings, self._wake_signals.delivery
         )
-        timeout_worker = TimeoutWorker(
-            self._session_factory, self._settings, self._wake_signals.emergency_chain
-        )
+        timeout_worker = TimeoutWorker(self._session_factory, self._settings)
         callback_worker = CallbackWorker(
             self._session_factory, self._settings, self._wake_signals.callback
-        )
-        emergency_worker = EmergencyWorker(
-            self._session_factory, self._settings, self._wake_signals
         )
         usage_worker = UsageRollupWorker(self._session_factory, self._settings)
 
@@ -74,14 +68,11 @@ class WorkerRunner:
                 callback_worker.run_loop(self._shutdown_event), name="callback-worker"
             ),
             asyncio.create_task(
-                emergency_worker.run_loop(self._shutdown_event), name="emergency-worker"
-            ),
-            asyncio.create_task(
                 usage_worker.run_loop(self._shutdown_event), name="usage-rollup-worker"
             ),
         ]
         self._started = True
-        logger.info("Started background worker runner with 5 worker loops")
+        logger.info("Started background worker runner with 4 worker loops")
 
     async def stop(self) -> None:
         """Signal shutdown event and wait gracefully for worker tasks to finish."""

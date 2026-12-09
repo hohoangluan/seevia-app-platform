@@ -3,9 +3,7 @@ package com.youreyes.app.care
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.youreyes.app.calls.CareLink
-import com.youreyes.app.calls.SessionApi
-import com.youreyes.app.calls.apiErrorVi
+import com.youreyes.app.network.SessionApi
 import com.youreyes.app.network.ApiResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,7 +31,6 @@ class CareViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(CareScreenState(isLoggedIn = SessionApi.hasSession(application)))
     val state: StateFlow<CareScreenState> = _state.asStateFlow()
 
-    private val myUserId get() = SessionApi.myUserId(getApplication())
 
     /** Re-checks the login and reloads; call when the screen is (re)entered. */
     fun refresh() {
@@ -50,7 +47,7 @@ class CareViewModel(application: Application) : AndroidViewModel(application) {
     private fun applyLinks(result: ApiResult<List<CareLink>>) {
         _state.update {
             when (result) {
-                is ApiResult.Ok -> it.copy(isLoading = false, care = CareUiState.from(result.data, myUserId))
+                is ApiResult.Ok -> it.copy(isLoading = false, care = CareUiState.from(result.data))
                 else -> it.copy(isLoading = false, isLoggedIn = result !is ApiResult.Unauthorized, message = apiErrorVi(result), isError = true)
             }
         }
@@ -66,7 +63,7 @@ class CareViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 SessionApi.run(getApplication()) {
-                    it.invite(form.phone.trim(), form.displayName.trim(), form.aliases, form.emergency, priority)
+                    it.invite(form.phone.trim(), form.displayName.trim(), form.aliases, priority)
                 }
             }
             if (result is ApiResult.Ok) {
@@ -85,7 +82,7 @@ class CareViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun accept(link: CareLink) = act(link, "Đã chấp nhận. Bây giờ bạn có thể gọi và nhắn tin cho ${link.peerDisplayName.ifBlank { "người này" }}.") {
+    fun accept(link: CareLink) = act(link, "Đã chấp nhận lời mời.") {
         SessionApi.run(getApplication()) { it.accept(link.id) }
     }
 

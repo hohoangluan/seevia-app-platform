@@ -156,7 +156,7 @@ class UsageSession(Base):
 
 
 class UsageCall(Base):
-    """Layer 2: one Internet call, written by AB from ``calls`` state transitions."""
+    """Layer 2: historical records from the retired Internet call channel."""
 
     __tablename__ = "usage_calls"
     __table_args__ = (Index("ix_usage_calls_started_at", "started_at"),)

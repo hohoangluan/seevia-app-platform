@@ -117,6 +117,8 @@ Response lỗi tức thời (request bị từ chối trước khi thực thi):
 | `POST /api/v1/service/navigation/stop` | `navigation_stop` | `navigation_id` |
 | `POST /api/v1/service/emergency/call` | `emergency_call` | Không có input ngoài trường chung |
 | `POST /api/v1/service/contact/call` | `contact_call` | Tên liên hệ |
+| `POST /api/v1/service/contact/sms` | `contact_sms` | Tên liên hệ, nội dung |
+| `GET /api/v1/service/messages/contacts` | — | `glasses_device_id`, `user_id` tùy chọn |
 | `POST /api/v1/service/location/get` | `location_get` | Không có input ngoài trường chung |
 | `POST /api/v1/service/messages/sms/read` | `sms_read` | Không có input ngoài trường chung |
 | `POST /api/v1/service/capabilities` | `capabilities_get` | Không có input ngoài trường chung |
@@ -368,6 +370,15 @@ Request chỉ gồm `device_id` và `request_id`. Action `sms_read` có hạn 20
 Tin ứng dụng có `app` và có thể có `title` (Grab) hoặc `group` (chat nhóm). SMS từ danh bạ có thể có `number_tail` để phân biệt hai liên hệ trùng tên.
 
 `{"messages":[]}` là kết quả thành công. Điện thoại vẫn trả tin ứng dụng khi thiếu quyền đọc SMS. Nếu không có tin ứng dụng để trả thì thiếu quyền đọc SMS trả `SMS_READ_PERMISSION_DENIED` và lỗi đọc hộp thư trả `SMS_READ_FAILED`.
+
+### 6.14. Danh bạ người thân cho VH
+
+`GET /api/v1/service/messages/contacts?glasses_device_id=glasses-123` dùng Public Bearer token
+với scope `calls:manage`. `user_id` là query tùy chọn để xác nhận khớp chủ kính.
+Phản hồi `200` gồm `data.contacts` với `display_name` và `aliases` của các care link
+đang hoạt động, sắp theo ưu tiên. Trả `400 INVALID_REQUEST` khi thiếu ID kính,
+`401` khi thiếu/sai token, `403` khi thiếu scope, `404 GLASSES_DEVICE_NOT_LINKED` khi
+không có pairing hoặc `user_id` không khớp. Xem schema ở [Public OpenAPI](../contracts/public-api.openapi.yaml).
 
 ## 7. Tra trạng thái — `GET /api/v1/requests/{request_id}`
 

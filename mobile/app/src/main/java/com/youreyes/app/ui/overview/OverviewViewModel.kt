@@ -7,11 +7,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.messaging.FirebaseMessaging
 import com.youreyes.app.BuildConfig
-import com.youreyes.app.calls.SessionApi
 import com.youreyes.app.core.AppConfig
 import com.youreyes.app.voice.AppVoiceEnv
 import com.youreyes.app.voice.GlassesBrief
-import com.youreyes.app.voice.VoiceContact
 import com.youreyes.app.network.DeviceRegisterPayload
 import com.youreyes.app.network.DeviceApiClient
 import com.youreyes.app.network.GlassesLinkPayload
@@ -24,57 +22,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-/** What the daily-use buttons on Home say underneath their titles. */
-data class QuickState(
-    val glasses: GlassesBrief = GlassesBrief(GlassesBrief.State.CHECKING),
-    /** Everyone this account can message; only some of them ([VoiceContact.canCall]) can also be called. */
-    val contacts: List<VoiceContact> = emptyList(),
-    val loggedIn: Boolean = false,
-) {
-    private val callable: List<VoiceContact> get() = contacts.filter { it.canCall }
-
-    val callDetail: String
-        get() = when {
-            !loggedIn -> "Cần đăng nhập"
-            contacts.isEmpty() -> "Chưa có người thân"
-            // The server only has relative-to-glasses calls: a glasses owner's phone cannot ring a relative yet.
-            callable.isEmpty() -> "Chưa gọi được người thân từ điện thoại chủ kính"
-            callable.size == 1 -> callable.first().name
-            else -> "${callable.size} người thân"
-        }
-
-    val messageDetail: String
-        get() = when {
-            !loggedIn -> "Cần đăng nhập"
-            contacts.isEmpty() -> "Chưa có người thân"
-            contacts.size == 1 -> "Nhắn cho ${contacts.first().name}"
-            else -> "Chọn người để nhắn"
-        }
-}
-
 class OverviewViewModel(application: Application) : AndroidViewModel(application) {
 
     private val voiceEnv = AppVoiceEnv(application) {}
 
-    private val _quick = MutableStateFlow(QuickState(loggedIn = SessionApi.hasSession(application)))
-    val quick: StateFlow<QuickState> = _quick.asStateFlow()
+    private val _glasses = MutableStateFlow(GlassesBrief(GlassesBrief.State.CHECKING))
+    val glasses: StateFlow<GlassesBrief> = _glasses.asStateFlow()
 
-    /** Reloads who can be called and how the glasses are doing; call when Home is shown. */
-    fun refreshQuick() {
-        val loggedIn = SessionApi.hasSession(getApplication())
-        _quick.update { it.copy(loggedIn = loggedIn) }
-        viewModelScope.launch {
-            val brief = voiceEnv.glassesBrief()
-            _quick.update { it.copy(glasses = brief) }
-        }
-        if (loggedIn) {
-            viewModelScope.launch {
-                val contacts = voiceEnv.contacts()
-                _quick.update { it.copy(contacts = contacts) }
-            }
-        } else {
-            _quick.update { it.copy(contacts = emptyList()) }
-        }
+    fun refreshGlasses() {
+        viewModelScope.launch { _glasses.value = voiceEnv.glassesBrief() }
     }
 
     private val prefs = AppConfig.prefs(application)

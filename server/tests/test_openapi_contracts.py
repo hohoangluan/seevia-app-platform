@@ -21,6 +21,7 @@ PUBLIC_PATHS = {
     "/api/v1/service/contact/call",
     "/api/v1/service/contact/sms",
     "/api/v1/service/messages/sms/read",
+    "/api/v1/service/messages/contacts",
     "/api/v1/service/location/get",
     "/api/v1/service/capabilities",
     "/api/v1/service/call/answer",
@@ -89,21 +90,7 @@ def test_public_and_device_contract_paths_are_separated(test_app: FastAPI) -> No
         "/api/v1/care/links",
         "/api/v1/care/{link_id}/accept",
         "/api/v1/care/{link_id}",
-        "/api/v1/service/call/start",
-        "/api/v1/service/call/{call_id}/hangup",
-        "/api/v1/service/call/{call_id}/answer",
-        "/api/v1/calls",
-        "/api/v1/calls/{call_id}",
-        "/api/v1/calls/{call_id}/answer",
-        "/api/v1/calls/{call_id}/reject",
-        "/api/v1/calls/{call_id}/hangup",
-        "/api/v1/service/messages/send",
         "/api/v1/service/messages/contacts",
-        "/api/v1/service/messages/unread",
-        "/api/v1/service/messages/{message_id}/read",
-        "/api/v1/messages",
-        "/api/v1/service/emergency/start",
-        "/api/v1/service/emergency/{emergency_id}/stop",
         "/api/v1/usage/events",
         "/api/v1/admin/auth/login",
         "/api/v1/admin/auth/logout",
@@ -156,10 +143,8 @@ def test_public_validation_uses_documented_400_and_never_exposes_422() -> None:
     """Document INVALID_REQUEST at HTTP 400 instead of FastAPI's default 422."""
     schema = create_public_contract_app().openapi()
 
-    for path, path_item in schema["paths"].items():
-        operation = (
-            path_item["get"] if path == "/api/v1/requests/{request_id}" else path_item["post"]
-        )
+    for path_item in schema["paths"].values():
+        operation = next(iter(path_item.values()))
         assert "422" not in operation["responses"]
         if "post" in path_item:
             assert set(operation["responses"]) == {"202", "400"}

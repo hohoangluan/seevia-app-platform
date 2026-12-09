@@ -272,7 +272,7 @@ async def test_reask_cancel_and_sos(
     sos_at = vn("2026-11-13 16:00:00")
     db_session.add_all(
         [
-            # AB's recorder writes these rows; tests/test_usage_calls_sos.py drives it end to end.
+            # AB's recorder writes SIM SOS rows; see test_sim_sos_usage.py.
             UsageSos(
                 sos_id=uuid4(),
                 owner_hash=owner,

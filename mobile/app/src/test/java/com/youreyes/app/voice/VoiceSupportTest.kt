@@ -1,69 +1,15 @@
 package com.youreyes.app.voice
 
 import com.youreyes.app.actions.EmergencyCall
-import com.youreyes.app.calls.ChatMessage
 import com.youreyes.app.network.GlassesStatus
 import com.youreyes.app.ui.components.spokenText
 import com.youreyes.app.ui.navigation.Routes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSupportTest {
-
-    private fun msg(id: String, at: String, fromMe: Boolean = false, text: String = "tin $id") =
-        ChatMessage(id, if (fromMe) "to_glasses" else "to_relative", fromMe, text, at, null)
-
-    // ---- unread selection ----
-
-    @Test
-    fun unread_is_everything_received_after_the_marker_oldest_first() {
-        val all = listOf(
-            msg("3", "2026-10-21T03:00:00Z"),
-            msg("2", "2026-10-21T02:00:00Z"),
-            msg("1", "2026-10-21T01:00:00Z"),
-        )
-        assertEquals(listOf("2", "3"), VoiceMessages.unread(all, "2026-10-21T01:00:00Z").map { it.id })
-    }
-
-    @Test
-    fun unread_ignores_my_own_messages_and_empty_ones() {
-        val all = listOf(
-            msg("1", "2026-10-21T01:00:00Z", fromMe = true),
-            msg("2", "2026-10-21T02:00:00Z", text = "  "),
-            msg("3", "2026-10-21T03:00:00Z"),
-        )
-        assertEquals(listOf("3"), VoiceMessages.unread(all, null).map { it.id })
-    }
-
-    @Test
-    fun unread_without_a_marker_reads_only_the_latest_few() {
-        val all = (1..8).map { msg("$it", "2026-10-21T0$it:00:00Z") }
-        assertEquals(listOf("4", "5", "6", "7", "8"), VoiceMessages.unread(all, null, max = 5).map { it.id })
-    }
-
-    @Test
-    fun unread_compares_fractional_seconds_correctly() {
-        val all = listOf(msg("a", "2026-10-21T01:00:00.5Z"), msg("b", "2026-10-21T01:00:00Z"))
-        // marker 00Z: only the later ".5Z" message is newer
-        assertEquals(listOf("a"), VoiceMessages.unread(all, "2026-10-21T01:00:00Z").map { it.id })
-    }
-
-    @Test
-    fun unread_is_empty_when_everything_was_read() {
-        val all = listOf(msg("1", "2026-10-21T01:00:00Z"))
-        assertTrue(VoiceMessages.unread(all, "2026-10-21T01:00:00Z").isEmpty())
-        assertTrue(VoiceMessages.unread(emptyList(), null).isEmpty())
-    }
-
-    @Test
-    fun newest_received_ignores_mine() {
-        val all = listOf(msg("1", "2026-10-21T01:00:00Z"), msg("2", "2026-10-21T05:00:00Z", fromMe = true))
-        assertEquals("2026-10-21T01:00:00Z", VoiceMessages.newestReceived(all))
-        assertNull(VoiceMessages.newestReceived(emptyList()))
-    }
 
     // ---- glasses wording ----
 

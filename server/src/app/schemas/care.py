@@ -61,3 +61,20 @@ class CareLinksData(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     links: list[CareLinkData]
+
+
+class GlassesContactData(BaseModel):
+    """Spoken name and aliases for one active care link."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: str
+    aliases: list[str]
+
+
+class GlassesContactsData(BaseModel):
+    """Care contacts in the glasses owner's priority order."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    contacts: list[GlassesContactData]

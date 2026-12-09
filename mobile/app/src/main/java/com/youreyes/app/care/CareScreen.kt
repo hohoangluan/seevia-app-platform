@@ -1,8 +1,5 @@
 package com.youreyes.app.care
 
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,26 +7,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Message
-import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -50,11 +38,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.foundation.selection.toggleable
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.youreyes.app.calls.CallController
-import com.youreyes.app.calls.CareLink
 import com.youreyes.app.ui.components.EmptyState
 import com.youreyes.app.ui.components.GradientButton
 import com.youreyes.app.ui.components.InlineMessage
@@ -62,10 +46,9 @@ import com.youreyes.app.ui.components.ScreenShell
 import com.youreyes.app.ui.components.SectionLabel
 import com.youreyes.app.ui.components.StatusPill
 import com.youreyes.app.ui.components.StatusTone
-import com.youreyes.app.ui.components.ToggleRow
 import com.youreyes.app.ui.theme.AppTheme
 
-/** Every call or message button is at least this tall (the plan's floor for call buttons). */
+/** Minimum touch target for care actions. */
 private val ActionHeight = 64.dp
 
 @Composable
@@ -73,20 +56,10 @@ fun CareRoute(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     onNavigateToAuth: () -> Unit = {},
-    onOpenChat: (peerUserId: String, name: String, toRelative: Boolean) -> Unit = { _, _, _ -> },
 ) {
     val viewModel: CareViewModel = viewModel()
     val state by viewModel.state.collectAsState()
     LaunchedEffect(Unit) { viewModel.refresh() }
-
-    val context = LocalContext.current
-    var pendingCall by remember { mutableStateOf<CareLink?>(null) }
-    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        val link = pendingCall
-        pendingCall = null
-        // Without the microphone the call would connect and then end; ask first, call only if granted.
-        if (granted && link != null) CallController.call(context, link.ownerUserId, link.peerDisplayName)
-    }
 
     CareScreen(
         state = state,
@@ -95,18 +68,6 @@ fun CareRoute(
         onRefresh = viewModel::refresh,
         onAccept = viewModel::accept,
         onRevoke = viewModel::revoke,
-        onCall = { link ->
-            pendingCall = link
-            micPermission.launch(Manifest.permission.RECORD_AUDIO)
-        },
-        onMessage = { link ->
-            // role is mine in the link: "owner" = I am the glasses owner and texting my relative.
-            if (link.role == "owner") {
-                onOpenChat(link.relativeUserId, link.displayName.ifBlank { link.peerDisplayName }, true)
-            } else {
-                onOpenChat(link.ownerUserId, link.peerDisplayName, false)
-            }
-        },
         onForm = viewModel::onForm,
         onInvite = viewModel::invite,
         modifier = modifier,
@@ -121,8 +82,6 @@ fun CareScreen(
     onRefresh: () -> Unit = {},
     onAccept: (CareLink) -> Unit = {},
     onRevoke: (CareLink) -> Unit = {},
-    onCall: (CareLink) -> Unit = {},
-    onMessage: (CareLink) -> Unit = {},
     onForm: ((InviteForm) -> InviteForm) -> Unit = {},
     onInvite: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -135,7 +94,7 @@ fun CareScreen(
         if (!state.isLoggedIn) {
             EmptyState(
                 title = "Chưa đăng nhập",
-                message = "Đăng nhập SeeVia để mời người thân, gọi và nhắn tin với người đeo kính.",
+                message = "Đăng nhập SeeVia để quản lý liên kết người thân.",
                 icon = Icons.Default.Groups,
             )
             GradientButton(text = "Đăng nhập", onClick = onNavigateToAuth, onClickLabel = "mở màn hình đăng nhập")
@@ -148,7 +107,7 @@ fun CareScreen(
                 CareCard {
                     PersonHeader(name = link.peerDisplayName.ifBlank { "Một người dùng SeeVia" }, phone = link.peerPhoneMasked)
                     Text(
-                        text = "mời bạn làm người thân. Khi bạn chấp nhận, bạn gọi và nhắn tin được cho kính của họ.",
+                        text = "mời bạn làm người thân.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = AppTheme.colors.inkSecondary,
                     )
@@ -174,27 +133,10 @@ fun CareScreen(
         }
 
         if (state.care.myGlassesOwners.isNotEmpty()) {
-            SectionLabel(text = "Kính bạn có thể gọi")
+            SectionLabel(text = "Chủ kính đã liên kết")
             state.care.myGlassesOwners.forEach { link ->
                 CareCard {
                     PersonHeader(name = link.peerDisplayName.ifBlank { "Chủ kính" }, phone = link.peerPhoneMasked)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ActionButton(
-                            text = "Gọi kính",
-                            description = "Gọi kính của ${link.peerDisplayName}",
-                            icon = Icons.Default.Call,
-                            onClick = { onCall(link) },
-                            primary = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        ActionButton(
-                            text = "Nhắn tin",
-                            description = "Nhắn tin cho ${link.peerDisplayName}",
-                            icon = Icons.AutoMirrored.Filled.Message,
-                            onClick = { onMessage(link) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
                 }
             }
         }
@@ -202,7 +144,7 @@ fun CareScreen(
         if (state.care.myRelatives.isNotEmpty()) {
             SectionLabel(text = "Người thân của bạn")
             state.care.myRelatives.forEach { link ->
-                RelativeCard(link, state.busyLinkId == null, onMessage = { onMessage(link) }) { confirmRevoke = link }
+                RelativeCard(link, state.busyLinkId == null) { confirmRevoke = link }
             }
         }
 
@@ -236,7 +178,7 @@ fun CareScreen(
         AlertDialog(
             onDismissRequest = { confirmRevoke = null },
             title = { Text("Thu hồi ${link.displayName.ifBlank { "người thân" }}?") },
-            text = { Text("Người này sẽ không gọi hay nhắn tin được cho kính của bạn nữa. Cuộc gọi đang diễn ra sẽ bị ngắt.") },
+            text = { Text("Liên kết này sẽ bị thu hồi và tên người thân sẽ được gỡ khỏi danh bạ của kính.") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -256,7 +198,7 @@ fun CareScreen(
 }
 
 @Composable
-private fun RelativeCard(link: CareLink, enabled: Boolean, onMessage: () -> Unit, onRevoke: () -> Unit) {
+private fun RelativeCard(link: CareLink, enabled: Boolean, onRevoke: () -> Unit) {
     CareCard {
         PersonHeader(name = link.displayName.ifBlank { link.peerDisplayName }, phone = link.peerPhoneMasked)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -265,25 +207,10 @@ private fun RelativeCard(link: CareLink, enabled: Boolean, onMessage: () -> Unit
             } else {
                 StatusPill(text = "Đã kết nối", tone = StatusTone.SUCCESS)
             }
-            if (link.emergency) StatusPill(text = "Khẩn cấp · ưu tiên ${link.priority}", tone = StatusTone.DANGER)
         }
         if (link.aliases.isNotEmpty()) {
             Text(
                 text = "Kính gọi là: " + link.aliases.joinToString(", "),
-                style = MaterialTheme.typography.bodyMedium,
-                color = AppTheme.colors.inkSecondary,
-            )
-        }
-        if (link.status == "active") {
-            ActionButton(
-                text = "Nhắn tin",
-                description = "Nhắn tin cho ${link.displayName.ifBlank { link.peerDisplayName }}",
-                icon = Icons.AutoMirrored.Filled.Message,
-                onClick = onMessage,
-                primary = true,
-            )
-            Text(
-                text = "Gọi người thân từ điện thoại chủ kính chưa làm được. Bạn nhắn tin được.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = AppTheme.colors.inkSecondary,
             )
@@ -324,17 +251,11 @@ private fun InviteFormCard(state: CareScreenState, onForm: ((InviteForm) -> Invi
             supportingText = { Text("Để kính nhận ra khi bạn nói “gọi cho má”. Tối đa ${InviteForm.MAX_ALIASES} tên.") },
             modifier = Modifier.fillMaxWidth(),
         )
-        ToggleRow(
-            label = "Gọi người này khi khẩn cấp",
-            checked = form.emergency,
-            onCheckedChange = { v -> onForm { it.copy(emergency = v) } },
-            modifier = Modifier.defaultMinSize(minHeight = ActionHeight),
-        )
         OutlinedTextField(
             value = form.priorityText,
             onValueChange = { v -> onForm { it.copy(priorityText = v.filter { c -> c.isDigit() }.take(3)) } },
-            label = { Text("Thứ tự gọi khẩn cấp (0–100)") },
-            supportingText = { Text("Số nhỏ được gọi trước.") },
+            label = { Text("Thứ tự trong danh bạ kính (0–100)") },
+            supportingText = { Text("Số nhỏ được xếp trước.") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth(),
@@ -390,7 +311,6 @@ private fun ActionButton(
     description: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
     primary: Boolean = false,
     danger: Boolean = false,
     enabled: Boolean = true,
@@ -420,10 +340,6 @@ private fun ActionButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-        }
         Text(text = text, style = MaterialTheme.typography.labelLarge, color = ink)
     }
 }

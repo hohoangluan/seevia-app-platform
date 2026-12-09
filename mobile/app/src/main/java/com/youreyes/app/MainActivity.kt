@@ -30,7 +30,7 @@ import com.youreyes.app.ui.theme.DisplaySettings
 
 class MainActivity : ComponentActivity() {
 
-    /** Screen a notification asked for (login after a 401, a chat); consumed once by [AppRoot]. */
+    /** Screen a notification asked for (login after a 401); consumed once by [AppRoot]. */
     private var requestedRoute by mutableStateOf<String?>(null)
 
     private val requestPermissionsLauncher = registerForActivityResult(
@@ -155,7 +155,7 @@ class MainActivity : ComponentActivity() {
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION,
             // RECORD_AUDIO is not asked here: it is requested, with an explanation, the first
-            // time the person uses voice commands or answers a call.
+            // time the person uses voice commands.
         )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -281,7 +281,7 @@ class MainActivity : ComponentActivity() {
         private const val EXTRA_ROUTE = "seevia_route"
         const val ROUTE_AUTH = Routes.AUTH
 
-        /** Opens (or brings forward) the app on [route], e.g. [ROUTE_AUTH] or `chat/<userId>`. */
+        /** Opens (or brings forward) the app on [route], e.g. [ROUTE_AUTH]. */
         fun routeIntent(context: Context, route: String): Intent =
             Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)

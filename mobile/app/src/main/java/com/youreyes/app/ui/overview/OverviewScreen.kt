@@ -17,8 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Help
-import androidx.compose.material.icons.automirrored.filled.Message
-import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Visibility
@@ -75,16 +74,15 @@ fun OverviewRoute(
     onNavigateToCare: () -> Unit = {},
     onNavigateToGlasses: () -> Unit = {},
     onNavigateToReadiness: () -> Unit = {},
-    onOpenChat: (peerUserId: String, name: String, toRelative: Boolean) -> Unit = { _, _, _ -> },
 ) {
     val viewModel: OverviewViewModel = viewModel()
     val state by viewModel.uiState.collectAsState()
-    val quick by viewModel.quick.collectAsState()
+    val glasses by viewModel.glasses.collectAsState()
     // Picks up a login that happened on the Tài Khoản screen since this ViewModel was
     // first created (see OverviewViewModel.refreshUserId doc).
     LaunchedEffect(Unit) {
         viewModel.refreshUserId()
-        viewModel.refreshQuick()
+        viewModel.refreshGlasses()
     }
 
     val readinessViewModel: ReadinessViewModel = viewModel()
@@ -93,7 +91,7 @@ fun OverviewRoute(
 
     OverviewScreen(
         state = state,
-        quick = quick,
+        glasses = glasses,
         voice = voice,
         readiness = readiness,
         onRetryRegister = viewModel::register,
@@ -102,23 +100,19 @@ fun OverviewRoute(
         onNavigateToGuide = onNavigateToGuide,
         onNavigateToCare = onNavigateToCare,
         onNavigateToGlasses = onNavigateToGlasses,
-        onMessages = {
-            val only = quick.contacts.singleOrNull()
-            if (only != null) onOpenChat(only.id, only.name, !only.canCall) else onNavigateToCare()
-        },
         modifier = modifier,
     )
 }
 
 /**
  * Home. The things done every day sit at the top as large buttons (at least 80dp tall, 18sp
- * lettering, an icon and a word on each): talk to the app, call, message, glasses, emergency.
+ * lettering, an icon and a word on each): voice, glasses, emergency.
  * Emergency never acts on one touch; it always asks first.
  */
 @Composable
 fun OverviewScreen(
     state: OverviewUiState,
-    quick: QuickState,
+    glasses: GlassesBrief,
     voice: VoiceUi,
     readiness: ReadinessUiState = ReadinessUiState(),
     onRetryRegister: () -> Unit = {},
@@ -127,7 +121,6 @@ fun OverviewScreen(
     onNavigateToGuide: () -> Unit = {},
     onNavigateToCare: () -> Unit = {},
     onNavigateToGlasses: () -> Unit = {},
-    onMessages: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -150,7 +143,7 @@ fun OverviewScreen(
 
         ActionTile(
             title = if (voice.state.phase == VoicePhase.LISTENING) "Đang nghe… chạm để dừng" else "Nói lệnh",
-            detail = "Ví dụ: “gọi mẹ”, “đọc tin nhắn”, “kính thế nào”",
+            detail = "Ví dụ: “kính thế nào”, “mở hồ sơ”",
             icon = Icons.Default.Mic,
             tone = TileTone.PRIMARY,
             wide = true,
@@ -158,26 +151,9 @@ fun OverviewScreen(
             description = voiceButtonDescription(voice.state.phase),
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-            ActionTile(
-                title = "Gọi người thân",
-                detail = quick.callDetail,
-                icon = Icons.Default.Call,
-                onClick = onNavigateToCare,
-                modifier = Modifier.weight(1f),
-            )
-            ActionTile(
-                title = "Tin nhắn",
-                detail = quick.messageDetail,
-                icon = Icons.AutoMirrored.Filled.Message,
-                onClick = onMessages,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
         ActionTile(
             title = "Kính",
-            detail = quick.glasses.title + ". " + GlassesBrief.NO_BATTERY,
+            detail = glasses.title + ". " + GlassesBrief.NO_BATTERY,
             icon = Icons.Default.Visibility,
             wide = true,
             onClick = onNavigateToGlasses,
@@ -196,6 +172,12 @@ fun OverviewScreen(
         ReadinessSummaryCard(state = readiness, onClick = onNavigateToReadiness)
 
         SectionLabel(text = "Xem thêm")
+        RowCard(
+            title = "Người thân",
+            subtitle = "Liên kết và lời mời",
+            icon = Icons.Default.Groups,
+            onClick = onNavigateToCare,
+        )
         RowCard(
             title = "Lịch sử hoạt động",
             subtitle = "Các lệnh kính đã gửi tới điện thoại: đặt xe, nhạc, điều hướng, khẩn cấp.",
