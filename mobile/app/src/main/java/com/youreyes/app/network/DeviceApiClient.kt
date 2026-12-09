@@ -1,5 +1,6 @@
 package com.youreyes.app.network
 
+import com.youreyes.app.contacts.ContactSnapshot
 import com.youreyes.app.command.DeviceReportPayload
 import com.youreyes.app.command.ReportSender
 import com.youreyes.app.command.ReportOutcome
@@ -33,6 +34,18 @@ class DeviceApiClient {
             request(baseUrl, "POST", "/api/v1/device/register", body, bearerToken)
             true
         }
+
+    internal fun syncContacts(
+        baseUrl: String, bearerToken: String, userId: String, deviceId: String, book: ContactSnapshot,
+    ): Result<Unit> = runCatching {
+        val body = JSONObject()
+            .put("user_id", userId)
+            .put("device_id", deviceId)
+            .put("contacts", book.toJson())
+            .put("hash", book.hash)
+        request(baseUrl, "PUT", "/api/v1/device/contacts", body, bearerToken)
+        Unit
+    }
 
     fun sendReport(baseUrl: String, bearerToken: String, payload: DeviceReportPayload): Result<Boolean> =
         runCatching {

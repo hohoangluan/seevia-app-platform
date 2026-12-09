@@ -3,6 +3,7 @@ package com.youreyes.app.command
 import android.util.Log
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import com.youreyes.app.contacts.ContactsSync
 import com.youreyes.app.core.AppConfig
 import com.youreyes.app.network.DeviceApiClient
 import com.youreyes.app.network.DeviceRegisterPayload
@@ -29,11 +30,16 @@ class FcmPushReceiver : FirebaseMessagingService() {
                 credentials.baseUrl,
                 credentials.bearerToken,
                 DeviceRegisterPayload(userId = userId, deviceId = deviceId, pushToken = token),
-            ).onFailure { Log.w(TAG, "Re-register after token refresh failed", it) }
+            ).onSuccess { ContactsSync.enqueue(applicationContext) }
+                .onFailure { Log.w(TAG, "Re-register after token refresh failed", it) }
         }
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        if (message.data["action"] == "contacts_sync") {
+            ContactsSync.enqueue(applicationContext, message.data[ContactsSync.KNOWN_HASH])
+            return
+        }
         if (message.data["type"] != null) return
         val command = PushCommand.fromData(message.data)
         if (command == null) {
