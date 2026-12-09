@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated, Any, Final
 
 from fastapi import APIRouter, Depends, status
@@ -15,7 +16,7 @@ from app.api.messages import service_router as message_service_router
 from app.auth import ClientPrincipal, require_public_scope
 from app.config import PublicApiScope, Settings, get_app_settings
 from app.database import get_db_session
-from app.schemas.common import AcceptedData, AcceptedResponse
+from app.schemas.common import AcceptedData, AcceptedResponse, OkResponse
 from app.schemas.service_requests import (  # noqa: TC001
     CallAnswerRequest,
     CallRejectRequest,
@@ -24,6 +25,7 @@ from app.schemas.service_requests import (  # noqa: TC001
     ContactSmsRequest,
     EmergencyCallRequest,
     LocationGetRequest,
+    MusicMatchRequest,
     MusicPlayRequest,
     MusicStopRequest,
     MusicVolumeRequest,
@@ -34,6 +36,7 @@ from app.schemas.service_requests import (  # noqa: TC001
     ServiceRequest,
     SmsReadRequest,
 )
+from app.schemas.service_results import MusicMatchData
 from app.services.operation import OperationService
 from app.workers.wake import WorkerWakeSignals, get_worker_wake_signals
 
@@ -101,6 +104,23 @@ async def post_ride_quote(body: RideQuoteRequest, accept: Accept) -> AcceptedRes
 async def post_ride_confirm(body: RideConfirmRequest, accept: Accept) -> AcceptedResponse:
     """Confirm or cancel a ride quote."""
     return await accept(Action.RIDE_CONFIRM, body)
+
+
+@router.post("/music/match", response_model=OkResponse[MusicMatchData])
+async def post_music_match(
+    body: MusicMatchRequest,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    _principal: Annotated[
+        ClientPrincipal, Depends(require_public_scope(PublicApiScope.SERVICE_EXECUTE))
+    ],
+) -> OkResponse[MusicMatchData]:
+    """Check the catalog without starting a phone action."""
+    try:
+        async with asyncio.timeout(0.8):
+            uri = await SpotifyCatalog(settings).match_track_uri(body.song)
+    except TimeoutError:
+        uri = None
+    return OkResponse(data=MusicMatchData(spotify_uri=uri))
 
 
 @router.post("/music/play", **_ACCEPTED)

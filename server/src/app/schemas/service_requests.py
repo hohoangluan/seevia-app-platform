@@ -74,6 +74,14 @@ class RideConfirmRequest(ServiceRequest):
     confirm: bool
 
 
+class MusicMatchRequest(BaseModel):
+    """Look up a song without dispatching a playback operation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    song: TrimmedNonEmptyStr = Field(max_length=200)
+
+
 class MusicPlayRequest(ServiceRequest):
     """Play a song, optionally setting its initial volume."""
 

@@ -15,6 +15,7 @@ from app.schemas.service_requests import (
     ContactSmsRequest,
     EmergencyCallRequest,
     LocationGetRequest,
+    MusicMatchRequest,
     MusicPlayRequest,
     MusicStopRequest,
     MusicVolumeRequest,
@@ -24,7 +25,7 @@ from app.schemas.service_requests import (
     RideQuoteRequest,
     SmsReadRequest,
 )
-from app.schemas.service_results import ActionResult
+from app.schemas.service_results import ActionResult, MusicMatchData
 
 public_bearer = HTTPBearer(scheme_name="PublicBearerAuth")
 router = APIRouter(dependencies=[Depends(public_bearer)])
@@ -73,6 +74,16 @@ async def ride_quote(_request: RideQuoteRequest) -> Never:
 )
 async def ride_confirm(_request: RideConfirmRequest) -> Never:
     """Describe the ride confirmation endpoint contract."""
+    _contract_only()
+
+
+@router.post(
+    "/api/v1/service/music/match",
+    response_model=OkResponse[MusicMatchData],
+    responses=PUBLIC_VALIDATION_RESPONSE,
+)
+async def music_match(_request: MusicMatchRequest) -> Never:
+    """Describe the catalog lookup endpoint, which never dispatches an action."""
     _contract_only()
 
 

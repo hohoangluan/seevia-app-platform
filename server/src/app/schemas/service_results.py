@@ -77,13 +77,39 @@ class MusicStopResult(BaseModel):
     playback_state: Literal["stopped"]
 
 
+class MusicMatchData(BaseModel):
+    """Track URI when the catalog verified the title and requested artist."""
+
+    spotify_uri: str | None
+
+
 class MusicVolumeResult(BaseModel):
     """Final result after changing device volume."""
 
     model_config = ConfigDict(extra="forbid")
 
-    volume_state: Literal["changed"]
-    level: int
+    volume_state: Literal["changed", "unchanged"]
+    level: int = Field(ge=0, le=100)
+    before_step: int | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
+    after_step: int | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
+    max_step: int | None = Field(default=None, gt=0, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def validate_steps(self) -> Self:
+        """Accept legacy Android reports, require consistent steps on new reports."""
+        before, after, maximum = self.before_step, self.after_step, self.max_step
+        if before is None and after is None and maximum is None and self.volume_state == "changed":
+            return self
+        if before is None or after is None or maximum is None or max(before, after) > maximum:
+            message = "volume steps must describe the same device stream"
+            raise ValueError(message)
+        if (before == after) != (self.volume_state == "unchanged"):
+            message = "volume_state must agree with the reported steps"
+            raise ValueError(message)
+        if self.level != (after * 100 + maximum // 2) // maximum:
+            message = "level must describe the resulting step"
+            raise ValueError(message)
+        return self
 
 
 class NavigationDestination(BaseModel):

@@ -24,6 +24,7 @@ _CACHE_LIMIT: Final = 500
 
 # Process-wide cache of successful lookups, keyed by the normalized song text.
 _uri_cache: dict[str, str] = {}
+_match_cache: dict[str, str] = {}
 
 
 def search_uri(song: str) -> str:
@@ -74,11 +75,31 @@ class SpotifyCatalog:
         _uri_cache[key] = uri
         return uri
 
-    async def _search(self, query: str) -> str | None:
+    async def match_track_uri(self, song: str) -> str | None:
+        """Resolve only when Spotify confirms the requested title and, if given, artist."""
+        key = " ".join(song.casefold().split())
+        if not key or not (self._client_id and self._client_secret):
+            return None
+        if cached := _match_cache.get(key):
+            return cached
+        try:
+            uri = await self._search(song.strip(), strict=True)
+        except httpx.HTTPError as exc:
+            logger.warning("Spotify match failed: %s", exc)
+            return None
+        if uri:
+            if len(_match_cache) >= _CACHE_LIMIT:
+                _match_cache.clear()
+            _match_cache[key] = uri
+        return uri
+
+    async def _search(self, query: str, *, strict: bool = False) -> str | None:
         # Vietnamese "<title> của <artist>": the connective skews Spotify's ranking
         # towards covers, so search without it and prefer that artist's track.
         head, found, tail = query.rpartition(" của ")
-        title, artist = (head, tail) if found else (query, "")
+        if not found:
+            head, found, tail = query.rpartition(" - ")
+        title, artist = (head.strip(), tail.strip()) if found else (query, "")
         client = self._client or httpx.AsyncClient(timeout=_TIMEOUT_SECONDS)
         try:
             token_response = await client.post(
@@ -102,6 +123,16 @@ class SpotifyCatalog:
             if self._client is None:
                 await client.aclose()
 
+        if strict:
+            for track in tracks:
+                name = str(track.get("name", "")).casefold()
+                uri = track.get("uri")
+                matches = name == query.casefold() or (
+                    bool(artist) and name == title.casefold() and _is_match(track, title, artist)
+                )
+                if matches and isinstance(uri, str) and uri.startswith("spotify:track:"):
+                    return uri
+            return None
         if artist:
             tracks = sorted(tracks, key=lambda track: not _is_match(track, title, artist))
         if tracks and isinstance(tracks[0].get("uri"), str):
