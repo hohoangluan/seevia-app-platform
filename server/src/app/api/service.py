@@ -111,7 +111,7 @@ async def post_music_match(
 ) -> OkResponse[MusicMatchData]:
     """Check the catalog without starting a phone action."""
     try:
-        async with asyncio.timeout(0.8):
+        async with asyncio.timeout(1.2):
             uri = await SpotifyCatalog(settings).match_track_uri(body.song)
     except TimeoutError:
         uri = None
