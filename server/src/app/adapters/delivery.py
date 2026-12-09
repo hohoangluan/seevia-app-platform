@@ -173,6 +173,11 @@ class FcmDeliveryAdapter:
         message = _build_message(push_token=push_token, operation=operation)
         return await self._send(message, f"request {operation.request_id}")
 
+    async def request_contacts(self, push_token: str, data: dict[str, str]) -> DeliveryOutcome:
+        """Send a maintenance message that does not create an operation."""
+        message = messaging.Message(token=push_token, data=data)
+        return await self._send(message, "contacts_sync")
+
     async def _send(self, message: messaging.Message, label: str) -> DeliveryOutcome:
         """Send via the Admin SDK and map the exception to an outcome."""
         app = _get_fcm_app(self._settings)
@@ -232,6 +237,10 @@ class WebhookDeliveryAdapter:
         """POST the command data with ``X-Push-Token``; map the status to an outcome."""
         _ = device
         return await self._post(_command_data(operation), push_token, str(operation.request_id))
+
+    async def request_contacts(self, push_token: str, data: dict[str, str]) -> DeliveryOutcome:
+        """Deliver the same maintenance message to the phone simulator."""
+        return await self._post(data, push_token, "contacts_sync")
 
     async def _post(self, data: dict[str, str], push_token: str, label: str) -> DeliveryOutcome:
         """POST ``data`` with ``X-Push-Token``; map the status to an outcome."""
@@ -309,3 +318,19 @@ def get_delivery_adapter(settings: Settings) -> DeliveryAdapter:
     if settings.delivery_transport is DeliveryTransport.WEBHOOK:
         return WebhookDeliveryAdapter(settings)
     return FakeDeliveryAdapter()
+
+
+async def request_contacts_sync(
+    settings: Settings, push_token: str, known_hash: str | None
+) -> DeliveryOutcome:
+    """Ask a phone to recheck contacts against AB's last acknowledged hash."""
+    data = {"action": "contacts_sync", "known_hash": known_hash or ""}
+    if settings.delivery_transport is DeliveryTransport.FAKE:
+        return DeliveryOutcome(status=DeliveryOutcomeStatus.SENT)
+    webhook = settings.delivery_webhook_url and push_token.startswith(_SIM_PUSH_PREFIX)
+    adapter = (
+        WebhookDeliveryAdapter(settings)
+        if settings.delivery_transport is DeliveryTransport.WEBHOOK or webhook
+        else FcmDeliveryAdapter(settings)
+    )
+    return await adapter.request_contacts(push_token, data)

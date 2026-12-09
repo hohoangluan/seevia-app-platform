@@ -596,6 +596,69 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OkResponse_RequestStatusData_ActionResult__'
+  /api/v1/service/phone-contacts:
+    get:
+      summary: Read Phone Contacts
+      description: Read the paired owner's phone contacts, optionally revalidating a known hash.
+      operationId: read_phone_contacts_api_v1_service_phone_contacts_get
+      security:
+      - PublicBearerAuth: []
+      parameters:
+      - name: glasses_device_id
+        in: query
+        required: true
+        schema:
+          type: string
+          title: Glasses Device Id
+      - name: known_hash
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            pattern: ^[a-f0-9]{64}$
+          - type: 'null'
+          title: Known Hash
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse_PhoneContactsData_'
+  /api/v1/service/phone-contacts/sync:
+    post:
+      summary: Request Phone Contacts Sync
+      description: Request a contacts refresh from the paired phone.
+      operationId: request_phone_contacts_sync_api_v1_service_phone_contacts_sync_post
+      security:
+      - PublicBearerAuth: []
+      parameters:
+      - name: glasses_device_id
+        in: query
+        required: true
+        schema:
+          type: string
+          title: Glasses Device Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse_PhoneContactsSyncData_'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              example:
+                status: error
+                error:
+                  code: INVALID_REQUEST
+                  message: Invalid request
+                  details: {}
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 components:
   schemas:
     AcceptedData:
@@ -706,6 +769,12 @@ components:
           - type: string
           - type: 'null'
           title: Contact Id
+        number_tail:
+          anyOf:
+          - type: string
+            pattern: ^\*{3}[0-9]{3}$
+          - type: 'null'
+          title: Number Tail
       additionalProperties: false
       type: object
       required:
@@ -750,6 +819,12 @@ components:
           type: string
           maxLength: 320
           title: Text
+        number_tail:
+          anyOf:
+          - type: string
+            pattern: ^\*{3}[0-9]{3}$
+          - type: 'null'
+          title: Number Tail
       additionalProperties: false
       type: object
       required:
@@ -1293,6 +1368,34 @@ components:
       required:
       - data
       title: OkResponse[MusicMatchData]
+    OkResponse_PhoneContactsData_:
+      properties:
+        status:
+          type: string
+          const: ok
+          title: Status
+          default: ok
+        data:
+          $ref: '#/components/schemas/PhoneContactsData'
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: OkResponse[PhoneContactsData]
+    OkResponse_PhoneContactsSyncData_:
+      properties:
+        status:
+          type: string
+          const: ok
+          title: Status
+          default: ok
+        data:
+          $ref: '#/components/schemas/PhoneContactsSyncData'
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: OkResponse[PhoneContactsSyncData]
     OkResponse_RequestStatusData_ActionResult__:
       properties:
         status:
@@ -1327,6 +1430,60 @@ components:
       - call_reject
       title: Operation
       description: Operation names exposed in Public API responses.
+    PhoneContact:
+      properties:
+        name:
+          type: string
+          maxLength: 160
+          title: Name
+        number_tails:
+          items:
+            type: string
+            pattern: ^\*{3}[0-9]{3}$
+          type: array
+          maxItems: 100
+          title: Number Tails
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - number_tails
+      title: PhoneContact
+      description: One display name and the masked ends of its phone numbers.
+    PhoneContactsData:
+      properties:
+        contacts:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/PhoneContact'
+            type: array
+          - type: 'null'
+          title: Contacts
+        synced_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Synced At
+        hash:
+          anyOf:
+          - type: string
+            pattern: ^[a-f0-9]{64}$
+          - type: 'null'
+          title: Hash
+      type: object
+      title: PhoneContactsData
+      description: Null contacts mean unsynced (null hash) or unchanged (matching hash).
+    PhoneContactsSyncData:
+      properties:
+        requested:
+          type: boolean
+          const: true
+          title: Requested
+          default: true
+      type: object
+      title: PhoneContactsSyncData
+      description: A maintenance notification was handed to the transport.
     PriceEstimate:
       properties:
         currency:

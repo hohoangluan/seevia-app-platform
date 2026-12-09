@@ -103,6 +103,26 @@ paths:
                 $ref: '#/components/schemas/OkResponse_GlassesUnlinkData_'
       security:
       - DeviceBearerAuth: []
+  /api/v1/device/contacts:
+    put:
+      summary: Replace Phone Contacts
+      description: Replace the active Android phone's address book metadata.
+      operationId: replace_phone_contacts_api_v1_device_contacts_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhoneContactsUpload'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse_PhoneContactsReceipt_'
+      security:
+      - DeviceBearerAuth: []
 components:
   schemas:
     Action:
@@ -470,6 +490,83 @@ components:
       required:
       - data
       title: OkResponse[GlassesUnlinkData]
+    OkResponse_PhoneContactsReceipt_:
+      properties:
+        status:
+          type: string
+          const: ok
+          title: Status
+          default: ok
+        data:
+          $ref: '#/components/schemas/PhoneContactsReceipt'
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: OkResponse[PhoneContactsReceipt]
+    PhoneContact:
+      properties:
+        name:
+          type: string
+          maxLength: 160
+          title: Name
+        number_tails:
+          items:
+            type: string
+            pattern: ^\*{3}[0-9]{3}$
+          type: array
+          maxItems: 100
+          title: Number Tails
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - number_tails
+      title: PhoneContact
+      description: One display name and the masked ends of its phone numbers.
+    PhoneContactsReceipt:
+      properties:
+        synced_at:
+          type: string
+          format: date-time
+          title: Synced At
+        hash:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          title: Hash
+      type: object
+      required:
+      - synced_at
+      - hash
+      title: PhoneContactsReceipt
+      description: Acknowledge the active snapshot without echoing sensitive data.
+    PhoneContactsUpload:
+      properties:
+        user_id:
+          type: string
+          title: User Id
+        device_id:
+          type: string
+          title: Device Id
+        contacts:
+          items:
+            $ref: '#/components/schemas/PhoneContact'
+          type: array
+          maxItems: 10000
+          title: Contacts
+        hash:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          title: Hash
+      additionalProperties: false
+      type: object
+      required:
+      - user_id
+      - device_id
+      - contacts
+      - hash
+      title: PhoneContactsUpload
+      description: Replace the registered phone's address book snapshot.
   securitySchemes:
     DeviceBearerAuth:
       type: http

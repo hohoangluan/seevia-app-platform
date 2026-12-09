@@ -24,9 +24,11 @@ from app.schemas.device import (
     DeviceReportData,
     DeviceReportRequest,
 )
+from app.schemas.phone_contacts import PhoneContactsReceipt, PhoneContactsUpload
 from app.services.auth import confirm_device_link
 from app.services.device import DeviceService, RegistrationOutcome
 from app.services.device_events import DeviceEventService
+from app.services.phone_contacts import PhoneContactsService
 from app.workers.wake import WorkerWakeSignals, get_worker_wake_signals
 
 router = APIRouter(prefix="/api/v1/device", tags=["device"])
@@ -107,3 +109,15 @@ async def link_device(
     return OkResponse(
         data=DeviceLinkData(device_id=device.device_id, platform=device.platform.value)
     )
+
+
+@router.put(
+    "/contacts",
+    response_model=OkResponse[PhoneContactsReceipt],
+    dependencies=[Depends(require_device_bearer_token)],
+)
+async def replace_phone_contacts(
+    body: PhoneContactsUpload, session: Session, settings: AppSettings
+) -> OkResponse[PhoneContactsReceipt]:
+    """Sync the registered active phone's address book metadata."""
+    return OkResponse(data=await PhoneContactsService(session, settings).replace(body))

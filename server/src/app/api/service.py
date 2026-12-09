@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Annotated, Any, Final
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession  # noqa: TC002
 
 from app.actions import Action
@@ -14,7 +14,8 @@ from app.api.care import service_router as care_service_router
 from app.auth import ClientPrincipal, require_public_scope
 from app.config import PublicApiScope, Settings, get_app_settings
 from app.database import get_db_session
-from app.schemas.common import AcceptedData, AcceptedResponse, OkResponse
+from app.schemas.common import AcceptedData, AcceptedResponse, OkResponse, TrimmedNonEmptyStr
+from app.schemas.phone_contacts import ContactsHash, PhoneContactsData, PhoneContactsSyncData
 from app.schemas.service_requests import (  # noqa: TC001
     CallAnswerRequest,
     CallRejectRequest,
@@ -36,6 +37,7 @@ from app.schemas.service_requests import (  # noqa: TC001
 )
 from app.schemas.service_results import MusicMatchData
 from app.services.operation import OperationService
+from app.services.phone_contacts import PhoneContactsService
 from app.workers.wake import WorkerWakeSignals, get_worker_wake_signals
 
 router = APIRouter(prefix="/api/v1/service", tags=["service"])
@@ -194,3 +196,34 @@ async def post_call_answer(body: CallAnswerRequest, accept: Accept) -> AcceptedR
 async def post_call_reject(body: CallRejectRequest, accept: Accept) -> AcceptedResponse:
     """Reject the ringing call."""
     return await accept(Action.CALL_REJECT, body)
+
+
+@router.get(
+    "/phone-contacts",
+    response_model=OkResponse[PhoneContactsData],
+    dependencies=[Depends(require_public_scope(PublicApiScope.CALLS_MANAGE))],
+)
+async def read_phone_contacts(
+    glasses_device_id: Annotated[TrimmedNonEmptyStr, Query()],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    known_hash: Annotated[ContactsHash | None, Query()] = None,
+) -> OkResponse[PhoneContactsData]:
+    """Read contacts for the active phone paired through this glasses ID."""
+    service = PhoneContactsService(session, settings)
+    return OkResponse(data=await service.for_glasses(glasses_device_id, known_hash))
+
+
+@router.post(
+    "/phone-contacts/sync",
+    response_model=OkResponse[PhoneContactsSyncData],
+    dependencies=[Depends(require_public_scope(PublicApiScope.CALLS_MANAGE))],
+)
+async def request_phone_contacts_sync(
+    glasses_device_id: Annotated[TrimmedNonEmptyStr, Query()],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> OkResponse[PhoneContactsSyncData]:
+    """Request a fresh sync from the phone paired through this glasses ID."""
+    await PhoneContactsService(session, settings).request_sync(glasses_device_id)
+    return OkResponse(data=PhoneContactsSyncData())

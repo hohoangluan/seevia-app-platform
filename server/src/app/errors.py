@@ -169,6 +169,13 @@ class UsageNotConfiguredError(PublicApiError):
     code = "USAGE_NOT_CONFIGURED"
 
 
+class ContactsSyncDeliveryError(PublicApiError):
+    """Raised when AB cannot deliver the contacts refresh request."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "CONTACTS_SYNC_DELIVERY_FAILED"
+
+
 class DeviceEventForwardError(PublicApiError):
     """Raised when a spontaneous phone event cannot reach the glasses server."""
 

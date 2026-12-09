@@ -40,7 +40,9 @@ DEVICE = {"Authorization": f"Bearer {DEVICE_TOKEN}"}
 
 async def _truncate(engine: AsyncEngine) -> None:
     async with engine.begin() as connection:
-        await connection.execute(text("TRUNCATE TABLE operations, devices, glasses_devices"))
+        await connection.execute(
+            text("TRUNCATE TABLE operations, phone_contacts, devices, glasses_devices")
+        )
 
 
 @pytest.fixture

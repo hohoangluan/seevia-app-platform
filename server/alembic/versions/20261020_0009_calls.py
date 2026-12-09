@@ -1,4 +1,4 @@
-"""Add calls and call_callbacks (glasses <-> relative calls, outbox of events to the glasses server).
+"""Add glasses-relative calls and call_callbacks (glasses event outbox).
 
 Revision ID: 20261020_0009
 Revises: 20261019_0008

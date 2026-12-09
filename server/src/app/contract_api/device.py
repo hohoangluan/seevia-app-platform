@@ -20,6 +20,7 @@ from app.schemas.glasses import (
     GlassesUnlinkData,
     GlassesUnlinkRequest,
 )
+from app.schemas.phone_contacts import PhoneContactsReceipt, PhoneContactsUpload
 
 device_bearer = HTTPBearer(scheme_name="DeviceBearerAuth")
 router = APIRouter(dependencies=[Depends(device_bearer)])
@@ -77,4 +78,10 @@ async def link_glasses_device(_request: GlassesLinkRequest) -> Never:
 )
 async def unlink_glasses_device(_request: GlassesUnlinkRequest) -> Never:
     """Describe the glasses unpairing endpoint contract."""
+    _contract_only()
+
+
+@router.put("/api/v1/device/contacts", response_model=OkResponse[PhoneContactsReceipt])
+async def replace_phone_contacts(_request: PhoneContactsUpload) -> Never:
+    """Replace the active Android phone's address book metadata."""
     _contract_only()

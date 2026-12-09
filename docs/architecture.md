@@ -64,6 +64,9 @@ từ SMS và AppNoticeInbox.
 
 Điện thoại chủ kính thực thi mọi cuộc gọi, SMS và SOS qua SIM. VH dùng
 `GET /api/v1/service/messages/contacts` (scope `calls:manage`) để lấy tên và alias từ care links.
+Android đồng bộ danh bạ SIM qua `PUT /api/v1/device/contacts`. AB lưu một bản mã hoá theo chủ kính
+và kiểm tra điện thoại gửi còn active. VH đọc bản đó qua `GET /api/v1/service/phone-contacts` và
+gửi tên chính xác, kèm đuôi số đã che khi trùng tên. `contacts_sync` đi qua FCM và WorkManager.
 Các bảng PostgreSQL `calls`, `call_callbacks`, `messages`, `emergencies` lưu dữ liệu của kênh
 internet đã ngừng. Các màn hình thống kê tiếp tục đọc số liệu lịch sử và ghi nhận SOS SIM từ operation.
 

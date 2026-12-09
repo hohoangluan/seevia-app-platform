@@ -14,6 +14,7 @@ from app.schemas.common import (
     RequestStatusData,
     TrimmedNonEmptyStr,
 )
+from app.schemas.phone_contacts import ContactsHash, PhoneContactsData, PhoneContactsSyncData
 from app.schemas.service_requests import (
     CallAnswerRequest,
     CallRejectRequest,
@@ -270,4 +271,27 @@ async def list_contacts(
 async def request_status(request_id: UUID) -> Never:
     """Describe the Public Request Status endpoint contract."""
     del request_id
+    _contract_only()
+
+
+@router.get("/api/v1/service/phone-contacts", response_model=OkResponse[PhoneContactsData])
+async def read_phone_contacts(
+    glasses_device_id: Annotated[TrimmedNonEmptyStr, Query()],
+    known_hash: Annotated[ContactsHash | None, Query()] = None,
+) -> Never:
+    """Read the paired owner's phone contacts, optionally revalidating a known hash."""
+    _ = glasses_device_id, known_hash
+    _contract_only()
+
+
+@router.post(
+    "/api/v1/service/phone-contacts/sync",
+    response_model=OkResponse[PhoneContactsSyncData],
+    responses=PUBLIC_VALIDATION_RESPONSE,
+)
+async def request_phone_contacts_sync(
+    glasses_device_id: Annotated[TrimmedNonEmptyStr, Query()],
+) -> Never:
+    """Request a contacts refresh from the paired phone."""
+    _ = glasses_device_id
     _contract_only()
