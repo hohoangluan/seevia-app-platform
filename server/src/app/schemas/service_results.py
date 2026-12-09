@@ -118,8 +118,8 @@ class NavigationDestination(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     address: str | None
-    lat: Latitude
-    lng: Longitude
+    lat: Latitude | None
+    lng: Longitude | None
 
 
 class NavigationStartResult(BaseModel):

@@ -194,3 +194,32 @@ def test_device_event_rejects_invalid_sender_metadata(fields: dict[str, str]) ->
     """Reject missing or extraneous metadata and unsupported sources."""
     with pytest.raises(ValidationError):
         DeviceEventRequest.model_validate({"device_id": "phone-1", **fields})
+
+
+async def test_navigation_location_uses_callback_auth_and_propagates_stop() -> None:
+    """GPS relay uses the configured callback origin and stops on active=false."""
+    settings = Settings.model_validate(
+        {
+            "app_env": AppEnvironment.TEST,
+            "http_port": 18011,
+            "database_url": "postgresql+asyncpg://test:test@localhost/app_test",
+            "public_api_token_hash": "1" * 64,
+            "public_api_client_id": "test-client",
+            "public_api_scopes": {"service:execute"},
+            "device_api_token_hash": "2" * 64,
+            "field_encryption_key": "test-only-field-key",
+            "delivery_transport": DeliveryTransport.FAKE,
+            "callback_url": "http://127.0.0.1:18892/internal/action-results",
+            "callback_token": "test-only-callback",
+            "callback_allowed_hosts": "127.0.0.1",
+        }
+    )
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/internal/navigation/location"
+        assert request.headers["Authorization"] == "Bearer test-only-callback"
+        assert b"10.7769" in request.content
+        return httpx.Response(200, json={"data": {"active": False}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        assert not await DeviceEventAdapter(settings, client).navigation_location({"lat": 10.7769})

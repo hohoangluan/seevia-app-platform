@@ -2,13 +2,19 @@
 
 import re
 from enum import StrEnum
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from app.actions import Action
-from app.schemas.common import AwareUtcDatetime, PhoneMessageApp, TrimmedNonEmptyStr
+from app.schemas.common import (
+    AwareUtcDatetime,
+    Latitude,
+    Longitude,
+    PhoneMessageApp,
+    TrimmedNonEmptyStr,
+)
 from app.schemas.service_results import SmsReadResult
 
 _PHONE_LIKE_DIGITS = 5
@@ -168,3 +174,22 @@ class DeviceEventData(BaseModel):
     device_id: str
     glasses_device_id: str
     event_forwarded: Literal[True] = True
+
+
+class NavigationLocationRequest(BaseModel):
+    """An ephemeral fix from the phone executing a self-hosted navigation start."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    device_id: TrimmedNonEmptyStr
+    navigation_id: UUID
+    lat: Latitude
+    lng: Longitude
+    accuracy_m: Annotated[float, Field(ge=0)]
+    captured_at: AwareUtcDatetime
+
+
+class NavigationLocationData(BaseModel):
+    """If inactive, the phone must stop collecting GPS for this navigation ID."""
+
+    active: bool

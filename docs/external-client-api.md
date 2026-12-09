@@ -264,7 +264,10 @@ Request theo địa chỉ hoặc tọa độ:
 }
 ```
 
-Chế độ điều hướng cố định là `walking`.
+Chế độ điều hướng cố định là `walking`. SeeVia gửi thêm `"provider":"self"`
+để mở GPS foreground trên điện thoại. `navigation_id` khi đó là `request_id`,
+và tọa độ của `destination` có thể là `null` nếu request chỉ gửi tên.
+VH nhận GPS qua callback để tính tuyến. Client cũ có thể giữ request hiện có.
 
 Kết quả cuối: `{"navigation_id", "navigation_state": "navigating", "travel_mode": "walking", "destination"}`.
 

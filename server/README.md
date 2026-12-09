@@ -64,7 +64,7 @@ docker compose -f compose.yaml up --build
 | Public | `POST /api/v1/service/{ride/quote, ride/confirm, music/play, music/stop, music/volume, navigation/start, navigation/stop, emergency/call, contact/call, contact/sms, messages/sms/read, location/get, capabilities, call/answer, call/reject}` | Public token, scope `service:execute` |
 | Public | `GET /api/v1/service/messages/contacts` | Public token, scope `calls:manage` |
 | Public | `GET /api/v1/requests/{request_id}` | Public token, scope `requests:read` |
-| Điện thoại | `POST /api/v1/device/{register, report, event}`, `POST /api/v1/device/glasses/{link, unlink}` | Device token |
+| Điện thoại | `POST /api/v1/device/{register, report, event, navigation/location}`, `POST /api/v1/device/glasses/{link, unlink}` | Device token |
 | Điện thoại | `POST /api/v1/device/link`, `/api/v1/auth/*`, `/api/v1/preferences`, `/api/v1/support/tickets` | Session token của tài khoản app |
 
 Input/output từng endpoint: [`../docs/external-client-api.md`](../docs/external-client-api.md),

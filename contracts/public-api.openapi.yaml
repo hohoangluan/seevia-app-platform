@@ -1230,14 +1230,18 @@ components:
           - type: 'null'
           title: Address
         lat:
-          type: number
-          maximum: 90.0
-          minimum: -90.0
+          anyOf:
+          - type: number
+            maximum: 90.0
+            minimum: -90.0
+          - type: 'null'
           title: Lat
         lng:
-          type: number
-          maximum: 180.0
-          minimum: -180.0
+          anyOf:
+          - type: number
+            maximum: 180.0
+            minimum: -180.0
+          - type: 'null'
           title: Lng
       additionalProperties: false
       type: object
@@ -1258,6 +1262,14 @@ components:
           title: Request Id
         destination:
           $ref: '#/components/schemas/Destination'
+        provider:
+          anyOf:
+          - type: string
+            enum:
+            - self
+            - google
+          - type: 'null'
+          title: Provider
       additionalProperties: false
       type: object
       required:

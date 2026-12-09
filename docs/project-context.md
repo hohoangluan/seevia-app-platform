@@ -686,7 +686,10 @@ Request theo tọa độ:
 | `destination.lat` | Có điều kiện | number | Vĩ độ điểm đích; đi cùng `destination.lng` |
 | `destination.lng` | Có điều kiện | number | Kinh độ điểm đích; đi cùng `destination.lat` |
 
-Chế độ điều hướng cố định là `walking`. Request hoàn tất khi Google Maps Navigation SDK bắt đầu guidance trên điện thoại.
+Chế độ điều hướng cố định là `walking`. Nếu `provider: "self"`, điện thoại bật
+dịch vụ vị trí cho kính và trả `navigation_id` bằng `request_id`. VH tra điểm đến
+OSM, tính tuyến và phát chỉ hướng. Request kiểu cũ giữ hành vi của provider
+`google` khi trường `provider` vắng mặt.
 
 Kết quả cuối trong `data.result`:
 
@@ -710,8 +713,8 @@ Kết quả cuối trong `data.result`:
 | `travel_mode` | enum | `walking`: chế độ đi bộ |
 | `destination` | object | Điểm đích đã được Navigation Provider xác định |
 | `destination.address` | string/null | Địa chỉ chuẩn hóa của điểm đích |
-| `destination.lat` | number | Vĩ độ điểm đích |
-| `destination.lng` | number | Kinh độ điểm đích |
+| `destination.lat` | number/null | Vĩ độ nếu đã có tọa độ điểm đích |
+| `destination.lng` | number/null | Kinh độ nếu đã có tọa độ điểm đích |
 
 Mã lỗi kết quả: `CURRENT_LOCATION_UNAVAILABLE`, `INVALID_DESTINATION`, `LOCATION_PERMISSION_DENIED`, `NAVIGATION_PROVIDER_ERROR`, `NAVIGATION_START_FAILED`.
 
@@ -1001,6 +1004,27 @@ Response `HTTP 200`:
 | `data.request_id` | UUID string | Request đã được cập nhật |
 | `data.report_received` | boolean | `true` khi report đã được ghi nhận |
 
+#### GPS trong phiên dẫn đường tự host
+
+`POST /api/v1/device/navigation/location` dùng Device Bearer như `/report`.
+
+```json
+{
+  "device_id": "android-device-123",
+  "navigation_id": "550e8400-e29b-41d4-a716-446655440005",
+  "lat": 10.7769,
+  "lng": 106.7009,
+  "accuracy_m": 6.5,
+  "captured_at": "2026-12-09T12:00:00Z"
+}
+```
+
+AB kiểm tra điện thoại active được delivery gán cho lệnh và cặp kính gốc.
+AB chuyển từng bản tin tới `/internal/navigation/location` ở origin của
+`CALLBACK_URL` với callback token. AB không lưu tọa độ. Phản hồi
+`{"status":"ok","data":{"active":false}}` kết thúc dịch vụ GPS trên điện thoại.
+Khi lỗi mạng, app gửi vị trí mới nhất ở nhịp tiếp theo, không phát lại vị trí cũ.
+
 ### 6.13a. Internal Glasses Pairing API
 
 Cho phép app Android khai báo "device_id kính này thuộc về user_id này" khi
@@ -1223,36 +1247,10 @@ Report volume_state
 
 ### 8.3. Điều hướng đi bộ
 
-```text
-POST /api/v1/service/navigation/start
-    ↓
-action = navigation_start
-    ↓
-Navigation Handler nhận điểm đến và lấy vị trí hiện tại
-    ↓
-Tạo phiên điều hướng và navigation_id
-    ↓
-Navigation Adapter khởi chạy walking guidance
-    ↓
-Google Maps Navigation SDK duy trì vị trí, tuyến đường,
-turn-by-turn và re-route realtime trên điện thoại
-    ↓
-Ứng dụng report { navigation_id, navigation_state: navigating }
-```
-
-```text
-POST /api/v1/service/navigation/stop
-    ↓
-action = navigation_stop
-    ↓
-Navigation Handler tìm phiên theo navigation_id
-    ↓
-Navigation Adapter dừng guidance trên điện thoại
-    ↓
-Ứng dụng report { navigation_id, navigation_state: stopped }
-```
-
-Phiên điều hướng tiếp tục chạy trên điện thoại đến khi đến đích, nhận lệnh `navigation/stop` hoặc gặp lỗi. Public API không stream turn-by-turn; phần realtime được Navigation Adapter hiển thị và xử lý trên điện thoại.
+Với `provider: "self"`, lệnh `navigation_start` chạy dịch vụ GPS foreground trên
+Android. Điện thoại gửi fix mỗi 2,5 giây khi có mẫu mới. VH nhận fix qua AB, đọc
+chỉ hướng trên kính và trả `active:false` khi đã tới nơi, dừng hoặc mất phiên.
+Kiểu lệnh cũ dùng `navigation_stop` để đánh dấu phiên bản đồ đã dừng.
 
 ### 8.4. Gọi khẩn cấp
 

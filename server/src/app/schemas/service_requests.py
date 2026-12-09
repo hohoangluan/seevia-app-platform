@@ -1,7 +1,7 @@
 """Public function request schemas sourced from the published contract."""
 
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -121,6 +121,7 @@ class NavigationStartRequest(ServiceRequest):
     """Start walking navigation to a destination."""
 
     destination: Destination
+    provider: Literal["self", "google"] | None = None
 
 
 class NavigationStopRequest(ServiceRequest):

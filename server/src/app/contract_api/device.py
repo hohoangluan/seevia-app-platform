@@ -5,7 +5,8 @@ from typing import Never
 from fastapi import APIRouter, Depends, status
 from fastapi.security import HTTPBearer
 
-from app.schemas.common import OkResponse
+from app.errors import VALIDATION_ERROR_RESPONSES
+from app.schemas.common import ErrorResponse, OkResponse
 from app.schemas.device import (
     DeviceEventData,
     DeviceEventRequest,
@@ -13,6 +14,8 @@ from app.schemas.device import (
     DeviceRegisterRequest,
     DeviceReportData,
     DeviceReportRequest,
+    NavigationLocationData,
+    NavigationLocationRequest,
 )
 from app.schemas.glasses import (
     GlassesLinkData,
@@ -84,4 +87,18 @@ async def unlink_glasses_device(_request: GlassesUnlinkRequest) -> Never:
 @router.put("/api/v1/device/contacts", response_model=OkResponse[PhoneContactsReceipt])
 async def replace_phone_contacts(_request: PhoneContactsUpload) -> Never:
     """Replace the active Android phone's address book metadata."""
+    _contract_only()
+
+
+@router.post(
+    "/api/v1/device/navigation/location",
+    response_model=OkResponse[NavigationLocationData],
+    responses={
+        **VALIDATION_ERROR_RESPONSES,
+        401: {"description": "Invalid device bearer token"},
+        503: {"model": ErrorResponse, "description": "Navigation callback unavailable"},
+    },
+)
+async def post_navigation_location(_request: NavigationLocationRequest) -> Never:
+    """Forward an ephemeral GPS update and indicate whether the stream remains active."""
     _contract_only()

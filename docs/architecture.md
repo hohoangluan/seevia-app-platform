@@ -105,9 +105,14 @@ workers/ ──► repositories/, adapters/
 | `care/` | Mời, nhận và thu hồi liên kết người thân |
 | `ui/` | Màn hình Compose (một số là UI mock có `DemoBanner`: dịch, biên bản họp) |
 
+Dẫn đường tự host dùng `navigation_start` với `provider: "self"`. Android chạy
+foreground service GPS và gửi fix qua `/api/v1/device/navigation/location`.
+AB kiểm tra điện thoại được gán cho operation, trạng thái điện thoại và cặp
+kính, rồi chuyển fix qua callback để VH dẫn đường. Phản hồi `active:false`
+cho app biết cần dừng GPS. AB không lưu lịch sử tọa độ.
+
 Handler báo thành công chỉ khi điện thoại xác nhận: `contact_call` chờ máy off-hook, `music_play`
-chờ âm thanh phát đúng bài ≥ 4 giây, `navigation_start`/`ride_quote` lỗi rõ ràng khi không có app
-bản đồ/Grab để mở.
+chờ âm thanh phát đúng bài ≥ 4 giây, `navigation_start` tự host báo rõ khi chưa bật được GPS. `ride_quote` báo lỗi khi không mở được Grab.
 
 ## 5. Trạng thái
 

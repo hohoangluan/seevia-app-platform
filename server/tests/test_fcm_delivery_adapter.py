@@ -225,3 +225,22 @@ def test_maps_url_only_for_navigation_start_with_destination(operation: Operatio
     assert "maps_url" not in _command_data(
         _nav_operation(operation, {"destination": {"address": "  "}})
     )
+
+
+def test_self_navigation_does_not_send_maps_url_or_glasses_identity(
+    operation: OperationModel,
+) -> None:
+    """Only the GPS session ID and navigation destination go to the phone."""
+    params = {
+        "provider": "self",
+        "navigation_id": str(operation.request_id),
+        "destination": {"address": "Chợ Bến Thành"},
+    }
+    data = _command_data(
+        _nav_operation(operation, {**params, "glasses_device_id": "glasses-private"})
+    )
+    assert "maps_url" not in data
+    assert json.loads(data["params_json"]) == {
+        **params,
+        "navigation_issued_at_ms": int(operation.created_at.timestamp() * 1000),
+    }

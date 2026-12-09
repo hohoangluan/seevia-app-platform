@@ -129,18 +129,25 @@ def _command_data(operation: Operation) -> dict[str, str]:
     thoại thật nhận. Payload không mang credential: điện thoại báo kết quả bằng
     URL và token đã lưu lúc đăng ký.
     """
+    params = {key: value for key, value in operation.params.items() if key != "glasses_device_id"}
+    if operation.action is Action.NAVIGATION_START and params.get("provider") == "self":
+        params["navigation_issued_at_ms"] = int(operation.created_at.timestamp() * 1000)
     data = {
         "request_id": str(operation.request_id),
         "user_id": operation.user_id,
         "device_id": operation.device_id or "",
         "action": operation.action.value,
-        "params_json": json.dumps(operation.params, separators=(",", ":")),
+        "params_json": json.dumps(params, separators=(",", ":")),
         "issued_at": operation.created_at.isoformat(),
         "deadline_at": (operation.created_at + timedelta(seconds=1)).isoformat(),
         "expires_at": operation.expires_at.isoformat(),
         "requested_priority": "high",
     }
-    if operation.action is Action.NAVIGATION_START and (url := _maps_url(operation.params)):
+    if (
+        operation.action is Action.NAVIGATION_START
+        and operation.params.get("provider") != "self"
+        and (url := _maps_url(operation.params))
+    ):
         data["maps_url"] = url  # trường thêm: app mở thẳng Google Maps, không đổi params_json
     return data
 

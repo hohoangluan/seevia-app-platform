@@ -407,3 +407,76 @@ async def test_sms_read_from_other_glasses_reaches_only_its_owner_phone(
     status_after = await _status(api, request_id)
     assert status_after["request_state"] == "processing"
     assert "Tin của A" not in str(status_after)
+
+
+async def test_walking_fix_requires_delivered_phone_and_active_glasses_pair(
+    api: AsyncClient,
+    flow_settings: Settings,
+    postgres_session_factory: AsyncSessionFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One phone's GPS cannot be relayed to or stop a different glasses journey."""
+    relayed = []
+
+    async def relay(_self: DeviceEventAdapter, payload: dict[str, object]) -> bool:
+        relayed.append(payload)
+        return len(relayed) == 1
+
+    monkeypatch.setattr(DeviceEventAdapter, "navigation_location", relay)
+    navigation_id = str(uuid4())
+    body = {
+        "device_id": GLASSES_ID,
+        "request_id": navigation_id,
+        "provider": "self",
+        "destination": {"address": "Chợ Bến Thành"},
+    }
+    accepted = await api.post("/api/v1/service/navigation/start", json=body, headers=PUBLIC)
+    assert accepted.status_code == 202
+    path = "/api/v1/device/navigation/location"
+    captured_at = datetime.now(UTC).isoformat()
+    fix = {
+        "device_id": PHONE_ID,
+        "navigation_id": navigation_id,
+        "lat": 10.7769,
+        "lng": 106.7009,
+        "accuracy_m": 4.0,
+        "captured_at": captured_at,
+    }
+    assert (await api.post(path, json=fix)).status_code == 401
+    invalid = await api.post(path, json={**fix, "accuracy_m": -1}, headers=DEVICE)
+    assert invalid.status_code == 400
+    assert invalid.json()["error"]["code"] == "INVALID_REQUEST"
+    assert (await api.post(path, json=fix, headers=DEVICE)).json()["data"] == {"active": False}
+    assert await DeliveryWorker(postgres_session_factory, flow_settings).run_once() == 1
+    assert (await api.post(path, json={**fix, "device_id": "other-phone"}, headers=DEVICE)).json()[
+        "data"
+    ] == {"active": False}
+
+    assert (await api.post(path, json=fix, headers=DEVICE)).json()["data"] == {"active": True}
+    assert relayed[0] == {
+        **fix,
+        "device_id": GLASSES_ID,
+        "captured_at": captured_at.replace("+00:00", "Z"),
+    }
+    report = _report(
+        navigation_id,
+        action="navigation_start",
+        result={
+            "navigation_id": navigation_id,
+            "navigation_state": "navigating",
+            "travel_mode": "walking",
+            "destination": {"address": "Chợ Bến Thành", "lat": None, "lng": None},
+        },
+    )
+    assert (await api.post("/api/v1/device/report", json=report, headers=DEVICE)).status_code == 200
+    assert (await api.post(path, json=fix, headers=DEVICE)).json()["data"] == {"active": False}
+    assert len(relayed) == 2
+
+    unlink = await api.post(
+        "/api/v1/device/glasses/unlink",
+        json={"user_id": USER_ID},
+        headers=DEVICE,
+    )
+    assert unlink.is_success
+    assert (await api.post(path, json=fix, headers=DEVICE)).json()["data"] == {"active": False}
+    assert len(relayed) == 2

@@ -123,6 +123,46 @@ paths:
                 $ref: '#/components/schemas/OkResponse_PhoneContactsReceipt_'
       security:
       - DeviceBearerAuth: []
+  /api/v1/device/navigation/location:
+    post:
+      summary: Post Navigation Location
+      description: Forward an ephemeral GPS update and indicate whether the stream remains active.
+      operationId: post_navigation_location_api_v1_device_navigation_location_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NavigationLocationRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse_NavigationLocationData_'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: error
+                error:
+                  code: INVALID_REQUEST
+                  message: Invalid request
+                  details: {}
+        '401':
+          description: Invalid device bearer token
+        '503':
+          description: Navigation callback unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - DeviceBearerAuth: []
 components:
   schemas:
     Action:
@@ -334,6 +374,21 @@ components:
       - timestamp
       title: DeviceReportRequest
       description: Report the terminal outcome of a device action.
+    ErrorResponse:
+      properties:
+        status:
+          type: string
+          const: error
+          title: Status
+          default: error
+        error:
+          $ref: '#/components/schemas/PublicError'
+      additionalProperties: false
+      type: object
+      required:
+      - error
+      title: ErrorResponse
+      description: Synchronous Public API error envelope.
     ExecutionState:
       type: string
       enum:
@@ -420,6 +475,54 @@ components:
       title: IncomingCaller
       description: Caller identity after the phone has removed the full phone number.
     JsonValue: {}
+    NavigationLocationData:
+      properties:
+        active:
+          type: boolean
+          title: Active
+      type: object
+      required:
+      - active
+      title: NavigationLocationData
+      description: If inactive, the phone must stop collecting GPS for this navigation ID.
+    NavigationLocationRequest:
+      properties:
+        device_id:
+          type: string
+          title: Device Id
+        navigation_id:
+          type: string
+          format: uuid
+          title: Navigation Id
+        lat:
+          type: number
+          maximum: 90.0
+          minimum: -90.0
+          title: Lat
+        lng:
+          type: number
+          maximum: 180.0
+          minimum: -180.0
+          title: Lng
+        accuracy_m:
+          type: number
+          minimum: 0.0
+          title: Accuracy M
+        captured_at:
+          type: string
+          format: date-time
+          title: Captured At
+      additionalProperties: false
+      type: object
+      required:
+      - device_id
+      - navigation_id
+      - lat
+      - lng
+      - accuracy_m
+      - captured_at
+      title: NavigationLocationRequest
+      description: An ephemeral fix from the phone executing a self-hosted navigation start.
     OkResponse_DeviceEventData_:
       properties:
         status:
@@ -490,6 +593,20 @@ components:
       required:
       - data
       title: OkResponse[GlassesUnlinkData]
+    OkResponse_NavigationLocationData_:
+      properties:
+        status:
+          type: string
+          const: ok
+          title: Status
+          default: ok
+        data:
+          $ref: '#/components/schemas/NavigationLocationData'
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: OkResponse[NavigationLocationData]
     OkResponse_PhoneContactsReceipt_:
       properties:
         status:
@@ -567,6 +684,27 @@ components:
       - hash
       title: PhoneContactsUpload
       description: Replace the registered phone's address book snapshot.
+    PublicError:
+      properties:
+        code:
+          type: string
+          title: Code
+        message:
+          type: string
+          title: Message
+        details:
+          additionalProperties:
+            $ref: '#/components/schemas/JsonValue'
+          type: object
+          title: Details
+      additionalProperties: false
+      type: object
+      required:
+      - code
+      - message
+      - details
+      title: PublicError
+      description: Stable error representation shared by Public responses.
   securitySchemes:
     DeviceBearerAuth:
       type: http

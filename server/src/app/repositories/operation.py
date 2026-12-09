@@ -167,6 +167,16 @@ class OperationRepository:
         )
         return result.scalar_one_or_none()
 
+    async def get_phone_operation(self, *, device_id: str, request_id: UUID) -> Operation | None:
+        """Only the phone assigned by delivery can stream for the operation."""
+        result = await self._session.execute(
+            select(Operation).where(
+                Operation.request_id == request_id,
+                Operation.device_id == device_id,
+            )
+        )
+        return result.scalar_one_or_none()
+
     async def claim_due_deliveries(
         self, *, now: datetime, lease_until: datetime, limit: int
     ) -> list[Operation]:

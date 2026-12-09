@@ -11,11 +11,13 @@ from app.adapters.device_events import DeviceEventAdapter
 from app.auth import UserPrincipal, require_device_bearer_token, require_user_session
 from app.config import Settings, get_app_settings
 from app.database import get_db_session
+from app.errors import VALIDATION_ERROR_RESPONSES
 from app.repositories.device import DeviceRepository
 from app.repositories.glasses_device import GlassesDeviceRepository
+from app.repositories.operation import OperationRepository
 from app.repositories.user import UserRepository
 from app.schemas.auth import DeviceLinkData, DeviceLinkRequest
-from app.schemas.common import OkResponse
+from app.schemas.common import ErrorResponse, OkResponse
 from app.schemas.device import (
     DeviceEventData,
     DeviceEventRequest,
@@ -23,11 +25,14 @@ from app.schemas.device import (
     DeviceRegisterRequest,
     DeviceReportData,
     DeviceReportRequest,
+    NavigationLocationData,
+    NavigationLocationRequest,
 )
 from app.schemas.phone_contacts import PhoneContactsReceipt, PhoneContactsUpload
 from app.services.auth import confirm_device_link
 from app.services.device import DeviceService, RegistrationOutcome
 from app.services.device_events import DeviceEventService
+from app.services.navigation import NavigationLocationService
 from app.services.phone_contacts import PhoneContactsService
 from app.workers.wake import WorkerWakeSignals, get_worker_wake_signals
 
@@ -121,3 +126,26 @@ async def replace_phone_contacts(
 ) -> OkResponse[PhoneContactsReceipt]:
     """Sync the registered active phone's address book metadata."""
     return OkResponse(data=await PhoneContactsService(session, settings).replace(body))
+
+
+@router.post(
+    "/navigation/location",
+    response_model=OkResponse[NavigationLocationData],
+    responses={
+        **VALIDATION_ERROR_RESPONSES,
+        401: {"description": "Invalid device bearer token"},
+        503: {"model": ErrorResponse, "description": "Navigation callback unavailable"},
+    },
+    dependencies=[Depends(require_device_bearer_token)],
+)
+async def post_navigation_location(
+    body: NavigationLocationRequest, session: Session, settings: AppSettings
+) -> OkResponse[NavigationLocationData]:
+    """Forward a fix and report whether this navigation stream stays active."""
+    service = NavigationLocationService(
+        DeviceRepository(session),
+        GlassesDeviceRepository(session),
+        OperationRepository(session),
+        DeviceEventAdapter(settings),
+    )
+    return OkResponse(data=NavigationLocationData(active=await service.forward(body)))

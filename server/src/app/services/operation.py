@@ -22,7 +22,7 @@ from app.errors import RequestIdConflictError
 from app.models.enums import CallbackState
 from app.repositories.glasses_device import GlassesDeviceRepository
 from app.repositories.operation import NewOperation, OperationInsertStatus, OperationRepository
-from app.schemas.service_requests import MusicPlayRequest
+from app.schemas.service_requests import MusicPlayRequest, NavigationStartRequest
 from app.services.glasses import resolve_glasses_device_owner
 from app.services.usage_ab import AbUsageRecorder
 
@@ -133,6 +133,9 @@ class OperationService:
             GlassesDeviceRepository(self._session), device_id=request.device_id
         )
         params = business_params(request)
+        if isinstance(request, NavigationStartRequest) and request.provider == "self":
+            params["glasses_device_id"] = request.device_id
+            params["navigation_id"] = str(request.request_id)
         if (
             isinstance(request, MusicPlayRequest)
             and not request.spotify_uri
