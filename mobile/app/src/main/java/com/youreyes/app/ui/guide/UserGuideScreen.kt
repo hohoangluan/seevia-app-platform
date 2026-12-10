@@ -65,7 +65,7 @@ val guideSections = listOf(
     ),
     GuideSection(
         title = "Điều khiển bằng giọng nói qua kính",
-        body = "Đặt xe, phát nhạc, điều hướng, gọi điện đều do kính tự kích hoạt khi bạn nói — " +
+        body = "Phát nhạc, điều hướng, gọi điện đều do kính tự kích hoạt khi bạn nói — " +
             "điện thoại chỉ thực hiện lệnh nhận được, bạn không cần chạm vào màn hình.",
     ),
     GuideSection(
@@ -75,7 +75,7 @@ val guideSections = listOf(
     ),
     GuideSection(
         title = "Lịch sử hoạt động",
-        body = "Xem lại các lệnh kính đã gửi tới điện thoại (đặt xe, nhạc, điều hướng, khẩn cấp) " +
+        body = "Xem lại các lệnh kính đã gửi tới điện thoại (nhạc, điều hướng, khẩn cấp) " +
             "tại Trang chủ, mục Lịch sử hoạt động.",
     ),
     GuideSection(

@@ -12,19 +12,9 @@ data class FunctionTestRow(
 
 /**
  * Default param JSON per action, mirroring the request-body examples in
- * docs/project-context.md sections 6.4-6.12. Editable by the user before running.
+ * docs/project-context.md section 6. Editable by the user before running.
  */
 val DEFAULT_FUNCTION_TEST_ROWS: List<FunctionTestRow> = listOf(
-    FunctionTestRow(
-        action = "ride_quote",
-        label = "Đặt xe - Báo giá",
-        paramsJson = """{"current_location":{"lat":10.7769,"lng":106.7009},"destination":{"address":"Đại học Bách Khoa TP.HCM","lat":10.7721,"lng":106.6578}}""",
-    ),
-    FunctionTestRow(
-        action = "ride_confirm",
-        label = "Đặt xe - Xác nhận",
-        paramsJson = """{"quote_id":"quote-123","confirm":true}""",
-    ),
     FunctionTestRow(
         action = "music_play",
         label = "Nhạc - Phát",

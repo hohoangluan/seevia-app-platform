@@ -10,7 +10,7 @@ import androidx.activity.ComponentActivity
 
 /**
  * Transient trampoline shown by a full-screen-intent notification so a
- * background-triggered command (call, navigation, Grab, music) can open its
+ * background-triggered command (call, navigation, music) can open its
  * real target screen even over a locked screen, without the user tapping
  * anything first — the same mechanism incoming-call and alarm apps use.
  *

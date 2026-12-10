@@ -83,14 +83,11 @@
 
     <!--
         Android 11+ package visibility: without these, PackageManager.resolveActivity()
-        for Maps/Spotify/Grab returns null even when the app is installed, so
-        music_play, navigation_start and ride_quote/confirm would silently fall back
-        instead of opening the real app.
+        for Maps or Spotify can return null even when the app is installed.
     -->
     <queries>
         <package android:name="com.google.android.apps.maps" />
         <package android:name="com.spotify.music" />
-        <package android:name="com.grabtaxi.passenger" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />

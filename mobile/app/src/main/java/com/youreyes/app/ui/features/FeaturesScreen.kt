@@ -76,13 +76,6 @@ private fun FeatureTone.color(): Color = when (this) {
 
 private val glassesFeatures = listOf(
     SmartFeatureItem(
-        title = "Đặt Xe Thông Minh",
-        subtitle = "Tự động gọi xe công nghệ theo điểm đến yêu cầu bằng giọng nói rảnh tay, không cần thao tác điện thoại.",
-        category = "Di chuyển",
-        icon = Icons.Default.LocationOn,
-        tone = FeatureTone.ACCENT,
-    ),
-    SmartFeatureItem(
         title = "Điều Hướng Âm Thanh",
         subtitle = "Hướng dẫn chỉ đường rảnh tay chi tiết từng bước qua hệ thống âm thanh phản hồi trực tiếp trên kính.",
         category = "Di chuyển",

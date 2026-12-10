@@ -420,7 +420,7 @@ fun ProfileScreen(
 
             RowCard(
                 title = "Thử nghiệm Action Handlers",
-                subtitle = "Chạy kiểm thử local các action: Spotify, Google Maps, Grab, gọi điện, vị trí...",
+                subtitle = "Chạy kiểm thử local các action: Spotify, Google Maps, gọi điện, vị trí...",
                 icon = Icons.Default.Build,
                 iconTone = accentColor,
                 onClick = onNavigateToDevTest,

@@ -103,6 +103,24 @@ class CommandPipelineTest {
     }
 
     @Test
+    fun `unsupported commands produce one failed report even if redelivered`() {
+        val action = "legacy_action"
+        val upgraded = CommandDispatcher(log, ActionRegistry(), sender, context = null)
+        sender.outcome = ReportOutcome.REJECTED
+        val pending = command(requestId = action, action = action)
+        val result = upgraded.dispatch(pending, credentials) as DispatchResult.Executed
+
+        assertEquals(ExecutionState.FAILED, result.executionState)
+        assertEquals("failed", log.commands.getValue(action).status)
+        assertEquals("UNSUPPORTED_ACTION", sender.sent.single().error?.code)
+        assertEquals(action, sender.sent.single().action)
+        assertEquals(ReportStatus.ABANDONED, log.reportStatus(action))
+        assertEquals(DispatchResult.DuplicateIgnored(action), upgraded.dispatch(pending, credentials))
+        assertTrue(log.unsentReports().isEmpty())
+        assertEquals(1, sender.sent.size)
+    }
+
+    @Test
     fun `command without expiry still runs`() {
         dispatcher.dispatch(command().copy(expiresAtMillis = null), credentials)
 

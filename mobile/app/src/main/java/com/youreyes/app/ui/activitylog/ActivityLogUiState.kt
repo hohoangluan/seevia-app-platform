@@ -36,8 +36,6 @@ data class ActivityLogUiState(
  * the label itself, on every row of a screen that is nothing but rows.
  */
 private val actionLabels: Map<String, String> = mapOf(
-    ActionType.RIDE_QUOTE.value to "Báo giá đặt xe",
-    ActionType.RIDE_CONFIRM.value to "Xác nhận đặt xe",
     ActionType.MUSIC_PLAY.value to "Phát nhạc",
     ActionType.MUSIC_STOP.value to "Dừng nhạc",
     ActionType.MUSIC_VOLUME.value to "Chỉnh âm lượng",
@@ -86,13 +84,9 @@ private val resultFieldLabels: List<Pair<String, String>> = listOf(
     "phone_number" to "Số gọi",
     "title" to "Bài hát",
     "artist" to "Ca sĩ",
-    "eta_minutes" to "Dự kiến",
-    "price_estimate" to "Giá",
-    "amount" to "Số tiền",
     "travel_mode" to "Phương tiện",
     "volume" to "Âm lượng",
     "level" to "Âm lượng",
-    "ride_status" to "Chuyến xe",
     "playback_state" to "Nhạc",
     "navigation_state" to "Dẫn đường",
     "call_state" to "Cuộc gọi",
@@ -110,13 +104,12 @@ private val stateWords: Map<String, String> = mapOf(
     "ended" to "đã kết thúc", "failed" to "thất bại",
     "requested" to "đã gửi yêu cầu", "confirmed" to "đã xác nhận",
     "cancelled" to "đã huỷ", "completed" to "hoàn tất",
-    "quoted" to "đã báo giá", "triggered" to "đã kích hoạt",
+    "triggered" to "đã kích hoạt",
     "muted" to "đã tắt tiếng", "changed" to "đã thay đổi",
     "true" to "có", "false" to "không",
 )
 
 private fun speak(key: String, raw: String): String = when (key) {
-    "eta_minutes" -> "$raw phút"
     "volume", "level" -> "$raw%"
     else -> stateWords[raw.lowercase()] ?: raw
 }

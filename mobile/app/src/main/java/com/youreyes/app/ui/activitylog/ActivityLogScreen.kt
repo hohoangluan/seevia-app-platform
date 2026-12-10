@@ -116,7 +116,7 @@ private fun EmptyCard() {
                 ),
             )
             Text(
-                text = "Khi kính gửi lệnh tới điện thoại (đặt xe, phát nhạc, điều hướng, khẩn cấp, gọi điện), lệnh sẽ hiện ở đây.",
+                text = "Khi kính gửi lệnh tới điện thoại (phát nhạc, điều hướng, khẩn cấp, gọi điện), lệnh sẽ hiện ở đây.",
                 style = MaterialTheme.typography.bodySmall.copy(
                     color = mutedColor,
                 ),

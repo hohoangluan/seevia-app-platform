@@ -35,8 +35,6 @@ class ActionRegistry(
     companion object {
         fun defaultHandlers(): Map<String, ActionHandler> = ActionType.entries.associate { type ->
             type.value to when (type) {
-                ActionType.RIDE_QUOTE -> RideQuoteHandler()
-                ActionType.RIDE_CONFIRM -> RideConfirmHandler()
                 ActionType.MUSIC_PLAY -> MusicPlayHandler()
                 ActionType.MUSIC_STOP -> MusicStopHandler()
                 ActionType.MUSIC_VOLUME -> MusicVolumeHandler()

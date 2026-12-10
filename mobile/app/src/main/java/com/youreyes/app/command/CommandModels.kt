@@ -3,10 +3,8 @@ package com.youreyes.app.command
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** The 14 actions the server can push; must match `server/src/app/actions.py`. */
+/** The actions the server can push; must match `server/src/app/actions.py`. */
 enum class ActionType(val value: String) {
-    RIDE_QUOTE("ride_quote"),
-    RIDE_CONFIRM("ride_confirm"),
     MUSIC_PLAY("music_play"),
     MUSIC_STOP("music_stop"),
     MUSIC_VOLUME("music_volume"),

@@ -12,7 +12,7 @@ class ActionRegistryTest {
 
     /** Must equal the `Action` enum in server/src/app/actions.py. */
     private val serverActions = setOf(
-        "ride_quote", "ride_confirm", "music_play", "music_stop", "music_volume",
+        "music_play", "music_stop", "music_volume",
         "navigation_start", "navigation_stop", "emergency_call", "contact_call",
         "location_get", "capabilities_get", "call_answer", "call_reject", "contact_sms", "sms_read",
     )
@@ -37,8 +37,6 @@ class ActionRegistryTest {
     @Test
     fun `actions that need the phone refuse instead of faking success without one`() {
         val expected = mapOf(
-            "ride_quote" to "RIDE_PROVIDER_ERROR",
-            "ride_confirm" to "RIDE_CONFIRM_FAILED",
             "music_play" to "PLAYBACK_FAILED",
             "music_stop" to "PLAYBACK_STOP_FAILED",
             "navigation_start" to "NAVIGATION_START_FAILED",

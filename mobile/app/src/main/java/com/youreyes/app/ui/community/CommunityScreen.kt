@@ -83,7 +83,7 @@ fun CommunityScreen(
 
         RowCard(
             title = "Chia sẻ kinh nghiệm sử dụng Kính",
-            subtitle = "Mẹo sử dụng các lệnh đọc sách, nhận diện vật thể và đặt xe nhanh.",
+            subtitle = "Mẹo sử dụng các lệnh đọc sách và nhận diện vật thể.",
             icon = Icons.Default.Share,
             iconTone = accentTextColor,
         )

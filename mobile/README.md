@@ -1,7 +1,7 @@
 # Your Eyes — ứng dụng điện thoại
 
 App Android nhận lệnh từ App Communication Server qua FCM, thực thi trên điện thoại
-(gọi điện/SMS/SOS qua SIM, đọc SMS và tin ứng dụng, nhạc Spotify, dẫn đường đi bộ, Grab, vị trí, nghe/từ chối cuộc gọi) và báo kết quả về server.
+(gọi điện/SMS/SOS qua SIM, đọc SMS và tin ứng dụng, nhạc Spotify, dẫn đường đi bộ, vị trí, nghe/từ chối cuộc gọi) và báo kết quả về server.
 Luồng chi tiết: [`../docs/architecture.md`](../docs/architecture.md).
 
 ## Cấu trúc (`app/src/main/java/com/youreyes/app`)
@@ -9,7 +9,7 @@ Luồng chi tiết: [`../docs/architecture.md`](../docs/architecture.md).
 ```text
 command/   FcmPushReceiver -> CommandExecutionService -> CommandDispatcher -> CommandStore (SQLite)
            ReportFlusher gửi lại report chưa tới server
-actions/   ActionRegistry + handler theo nhóm: Call, Music, Navigation, Ride, Status
+actions/   ActionRegistry + handler theo nhóm: Call, Music, Navigation, Status
 network/   DeviceApiClient (API server), GlassesServerClient, GlassesBleProvisioner, DTO
 core/      AppConfig (SharedPreferences), Timestamps
 launch/    mở màn hình từ nền bằng full-screen notification
@@ -58,5 +58,5 @@ thông báo của app. Dịch vụ vị trí hiển thị thông báo khi đang 
 kính dừng hoặc mất phiên, điện thoại ngừng gửi GPS.
 [Xem yêu cầu của Android đối với dịch vụ vị trí](https://developer.android.com/develop/background-work/services/fgs/service-types#location).
 
-Spotify cần tài khoản đã đăng nhập. Grab cần app tương ứng. Kiểu dẫn đường
+Spotify cần tài khoản đã đăng nhập. Kiểu dẫn đường
 `provider=google` cũ vẫn dùng ứng dụng bản đồ.

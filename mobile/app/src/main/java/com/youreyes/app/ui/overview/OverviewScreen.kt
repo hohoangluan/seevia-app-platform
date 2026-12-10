@@ -180,7 +180,7 @@ fun OverviewScreen(
         )
         RowCard(
             title = "Lịch sử hoạt động",
-            subtitle = "Các lệnh kính đã gửi tới điện thoại: đặt xe, nhạc, điều hướng, khẩn cấp.",
+            subtitle = "Các lệnh kính đã gửi tới điện thoại: nhạc, điều hướng, khẩn cấp.",
             icon = Icons.Default.DateRange,
             onClick = onNavigateToActivityLog,
         )

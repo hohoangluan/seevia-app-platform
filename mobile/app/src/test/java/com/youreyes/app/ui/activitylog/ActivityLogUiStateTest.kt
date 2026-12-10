@@ -28,8 +28,8 @@ class ActivityLogUiStateTest {
 
     @Test
     fun `known action maps to its Vietnamese label`() {
-        val row = record(action = "ride_quote").toActivityLogRow()
-        assertTrue(row.actionLabel.contains("Báo giá đặt xe"))
+        val row = record(action = "music_play").toActivityLogRow()
+        assertEquals("Phát nhạc", row.actionLabel)
     }
 
     @Test

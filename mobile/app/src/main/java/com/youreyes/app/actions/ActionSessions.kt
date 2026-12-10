@@ -3,10 +3,7 @@ package com.youreyes.app.actions
 import android.content.Context
 import org.json.JSONObject
 
-/**
- * Small persistent state that links one action to a later one:
- * a ride quote to its confirmation, a navigation start to its stop.
- */
+/** Persistent state linking a navigation start to its stop. */
 internal class ActionSessions(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -19,15 +16,12 @@ internal class ActionSessions(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "action_sessions"
-        const val QUOTE = "quote"
         const val NAVIGATION = "navigation"
     }
 }
 
 /** A destination after resolving an address to coordinates where possible. */
 internal data class ResolvedPlace(val address: String?, val lat: Double?, val lng: Double?) {
-    val hasCoordinates: Boolean get() = lat != null && lng != null
-
     fun toMap(): Map<String, Any?> = mapOf("address" to address, "lat" to lat, "lng" to lng)
 
     companion object {
