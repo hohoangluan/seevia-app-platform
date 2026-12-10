@@ -31,7 +31,6 @@ Feature = Literal[
     "emergency_call",
     "music",
     "navigation",
-    "ride",
 ]
 AttemptStatus = Literal[
     "success",

@@ -27,11 +27,6 @@ if TYPE_CHECKING:
     from app.schemas.service_requests import ServiceRequest
 
 _BODIES: dict[Action, dict[str, Any]] = {
-    Action.RIDE_QUOTE: {
-        "current_location": {"lat": 10.77, "lng": 106.70},
-        "destination": {"address": "Bến Thành"},
-    },
-    Action.RIDE_CONFIRM: {"quote_id": "quote-1", "confirm": True},
     Action.MUSIC_PLAY: {"song": "Nơi này có anh"},
     Action.MUSIC_STOP: {},
     Action.MUSIC_VOLUME: {"level": 70},
@@ -233,4 +228,28 @@ async def test_music_match_is_authenticated_and_does_not_dispatch(
         missing = await http.post(path, json={"song": "Không khớp"}, headers=_AUTH)
         assert missing.status_code == 200
         assert missing.json()["data"] == {"spotify_uri": None}
+    assert not fake_service.calls
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "params"),
+    [
+        (
+            "quote",
+            {"current_location": {"lat": 10, "lng": 106}, "destination": {"address": "Test"}},
+        ),
+        ("confirm", {"quote_id": "old-quote", "confirm": True}),
+    ],
+)
+async def test_retired_endpoints_do_not_dispatch(
+    http: AsyncClient, fake_service: FakeOperationService, endpoint: str, params: dict[str, Any]
+) -> None:
+    """Requests from older clients receive 404 without creating a phone command."""
+    response = await http.post(
+        f"/api/v1/service/ride/{endpoint}",
+        json={"device_id": "glasses-1", "request_id": str(uuid4()), **params},
+        headers=_AUTH,
+    )
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not Found"}
     assert not fake_service.calls

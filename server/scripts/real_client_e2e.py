@@ -63,17 +63,6 @@ def case_bodies(cfg: Config, ctx: dict[str, str]) -> dict[str, tuple[str, dict[s
     return {
         "capabilities_get": ("capabilities", {}),
         "location_get": ("location/get", {}),
-        "ride_quote": (
-            "ride/quote",
-            {
-                "current_location": {"lat": 10.7769, "lng": 106.7009},
-                "destination": {"address": "Dai hoc Bach Khoa TP.HCM"},
-            },
-        ),
-        "ride_confirm": (
-            "ride/confirm",
-            {"quote_id": ctx.get("quote_id", "quote-manual-test"), "confirm": True},
-        ),
         "music_play": ("music/play", {"song": cfg.music_song, "volume": 60}),
         "music_volume": ("music/volume", {"direction": "up"}),
         "music_stop": ("music/stop", {}),
@@ -144,9 +133,8 @@ class Runner:
             self.report(name, "TIMEOUT", f"{elapsed} still processing")
         elif data["request_state"] == "succeeded":
             result = data.get("result") or {}
-            for key in ("quote_id", "navigation_id"):
-                if key in result:
-                    ctx[key] = str(result[key])
+            if "navigation_id" in result:
+                ctx["navigation_id"] = str(result["navigation_id"])
             self.report(name, "PASS", f"{elapsed} {result}")
         else:
             self.report(name, "DEVICE_ERROR", f"{elapsed} {data['request_state']}: {data['error']}")

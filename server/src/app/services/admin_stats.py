@@ -18,10 +18,11 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
-from typing import TYPE_CHECKING, Any, Final, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal, get_args
 from zoneinfo import ZoneInfo
 
 from app.repositories.admin_stats import AdminStatsRepository, DailyRow
+from app.schemas.usage import Feature
 from app.services import llm_cost
 from app.services.admin_directory import AdminDirectoryService, ListQuery
 from app.services.usage_aggregate import empty_metrics, merge, percentile
@@ -37,6 +38,7 @@ VN_NAME: Final = "Asia/Ho_Chi_Minh"
 MAX_DAYS: Final = 400
 
 PeriodName = Literal["today", "week", "month", "custom"]
+LLM_ATTEMPT_FEATURES: Final = frozenset(get_args(Feature))
 
 # Dashboard group -> [(dashboard feature key, raw features, uses_unit)].
 GROUPS: Final[dict[str, list[tuple[str, tuple[str, ...], str]]]] = {
@@ -59,7 +61,6 @@ GROUPS: Final[dict[str, list[tuple[str, tuple[str, ...], str]]]] = {
     ],
     "go": [
         ("directions", ("navigation",), "uses"),
-        ("ride", ("ride",), "uses"),
         ("alert_mode", ("alert_mode",), "activations"),
     ],
 }
@@ -707,13 +708,19 @@ class AdminStatsService:
     ) -> dict[str, Any]:
         """``GET /admin/stats/llm``: token totals and their cost (priced now, see llm_cost)."""
         rows = await self._repo.llm_daily(period.first, period.last)
+        active_rows = [
+            row
+            for row in rows
+            if row["feature"] in LLM_ATTEMPT_FEATURES or row["feature"] == "none"
+        ]
         attempts: dict[str, int] = defaultdict(int)
         for daily in await self._repo.daily(period.first, period.last):
             # usage_daily splits live OCR off as "ocr_live"; LLM rows use the attempt's feature.
             feature = "ocr" if daily.feature == "ocr_live" else daily.feature
-            attempts[feature] += int(daily.metrics.get("attempts", 0))
+            if feature in LLM_ATTEMPT_FEATURES:
+                attempts[feature] += int(daily.metrics.get("attempts", 0))
         out = llm_cost.report(
-            rows,
+            active_rows,
             prices=llm_cost.load_prices(prices_path),
             free_providers=free_providers,
             compare_models=compare_models,
@@ -799,7 +806,7 @@ def _ended_avg(m: dict[str, Any], kind: str) -> float | None:
     return _avg(m["session_ended_seconds"].get(kind, 0.0), m["session_ended"].get(kind, 0))
 
 
-def _details(key: str, m: dict[str, Any]) -> dict[str, Any]:  # noqa: C901, PLR0911 -- one branch per dashboard feature
+def _details(key: str, m: dict[str, Any]) -> dict[str, Any]:  # noqa: PLR0911 -- one branch per dashboard feature
     signals = m["signals"]
     duration = p_seconds(m["time_to_final_hist"])
     if key == "ocr":
@@ -854,11 +861,6 @@ def _details(key: str, m: dict[str, Any]) -> dict[str, Any]:  # noqa: C901, PLR0
             "cancel_midway_pct": rate(
                 m["session_cancelled"].get("navigation", 0), m["session_ended"].get("navigation", 0)
             ),
-        }
-    if key == "ride":
-        return {
-            "avg_booking_seconds": duration,
-            "cancel_midway_pct": rate(m["outcomes"].get("cancelled", 0), m["uses"]),
         }
     on = m["session_seconds"].get("alert_mode", 0.0)
     return {"total_on_seconds": round(on), "alerts_per_hour": _per_hour(m, on)}

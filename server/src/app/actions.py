@@ -20,8 +20,6 @@ class HttpMethod(StrEnum):
 class Operation(StrEnum):
     """Operation names exposed in Public API responses."""
 
-    RIDE_QUOTE = "ride_quote"
-    RIDE_CONFIRM = "ride_confirm"
     MUSIC_PLAY = "music_play"
     MUSIC_STOP = "music_stop"
     MUSIC_VOLUME = "music_volume"
@@ -40,8 +38,6 @@ class Operation(StrEnum):
 class Action(StrEnum):
     """Phone handler names, one per operation."""
 
-    RIDE_QUOTE = "ride_quote"
-    RIDE_CONFIRM = "ride_confirm"
     MUSIC_PLAY = "music_play"
     MUSIC_STOP = "music_stop"
     MUSIC_VOLUME = "music_volume"
@@ -79,8 +75,6 @@ def _route(path: str, action: Action, timeout_seconds: int) -> ActionRoute:
 
 
 ACTION_ROUTES: Final = (
-    _route("ride/quote", Action.RIDE_QUOTE, 60),
-    _route("ride/confirm", Action.RIDE_CONFIRM, 90),
     _route("music/play", Action.MUSIC_PLAY, 12),
     _route("music/stop", Action.MUSIC_STOP, 12),
     _route("music/volume", Action.MUSIC_VOLUME, 10),

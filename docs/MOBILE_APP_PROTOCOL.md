@@ -42,7 +42,7 @@ Hai server, hai base URL, hai loại token, đừng nhầm:
    (emulator gọi máy host qua `http://10.0.2.2:8000`); bản release chỉ HTTPS.
 6. Mở app, cấp quyền khi được hỏi (gọi điện, danh bạ, SMS, vị trí, thông báo, hiển thị trên ứng dụng khác,
    bỏ tối ưu pin). Bật "Truy cập thông báo" cho Your Eyes để điều khiển Spotify. Cần cài sẵn Spotify, Google
-   Maps, Grab. Chi tiết quyền: `mobile/app/src/main/AndroidManifest.xml`.
+   Maps. Chi tiết quyền: `mobile/app/src/main/AndroidManifest.xml`.
 
 Chạy app server cục bộ: xem [`../server/README.md`](../server/README.md) (`DELIVERY_TRANSPORT=fake|fcm|webhook`).
 
@@ -142,7 +142,7 @@ lưu lúc đăng ký.
 | `request_id` | UUID của thao tác; khoá chống chạy trùng, chép nguyên vào report |
 | `user_id` | chép nguyên vào report |
 | `device_id` | id **kính** (không phải id điện thoại), chép nguyên vào report |
-| `action` | một trong 14 action (mục 4) |
+| `action` | một trong 13 action (mục 4) |
 | `params_json` | tham số dạng chuỗi JSON, thiếu hoặc rỗng thì app coi là `{}` |
 | `issued_at` | lúc server tạo lệnh (ISO-8601 UTC) |
 | `deadline_at` | hiện luôn bằng `issued_at` + 1 giây, chỉ mang tính tham khảo, app bỏ qua |
@@ -185,10 +185,10 @@ Action lạ trả `failed / UNSUPPORTED_ACTION`; handler ném ngoại lệ trả
 
 ### 3.3. Hạn, TTL, retry
 
-- Hạn của từng action (server tính `expires_at = created_at + timeout`): `ride_quote` 60s, `ride_confirm`
-  90s, `music_play` 45s, `music_stop` 30s, `music_volume` 30s, `navigation_start` 90s, `navigation_stop`
-  45s, `emergency_call` 21 phút, `contact_call` 60s, `location_get` 30s, `capabilities_get` 30s,
-  `call_answer` 20s, `call_reject` 20s (`server/src/app/actions.py`).
+- Hạn của từng action (server tính `expires_at = created_at + timeout`): `music_play` 12s,
+  `music_stop` 12s, `music_volume` 10s, `navigation_start` 90s, `navigation_stop`
+  45s, `emergency_call` 21 phút, `contact_call` 60s, `contact_sms` 60s, `sms_read` 20s,
+  `location_get` 30s, `capabilities_get` 30s, `call_answer` 20s, `call_reject` 20s (`server/src/app/actions.py`).
 - Trước khi gọi handler, app so giờ hiện tại với `expires_at`. Lệnh đã hết hạn bị bỏ qua và app lưu/gửi
   report `failed / COMMAND_EXPIRED`; server kính phát câu: “Điện thoại nhận lệnh quá muộn nên chưa làm.
   Bạn nói lại giúp tôi nhé.”
@@ -216,8 +216,6 @@ kết quả luôn che dạng `***768`. Mã lỗi nằm trong `error.code`; `erro
 
 | Action | `params` | Việc app làm | `result` khi `succeeded` | Mã lỗi |
 |---|---|---|---|---|
-| `ride_quote` | `current_location{lat,lng}`, `destination` | Geocode đích nếu thiếu toạ độ, mở Grab ở màn đặt xe, lưu quote 5 phút | `quote_id`, `product_type:"GrabCar"`, `price_estimate{currency:"VND",amount:85000}`, `eta_minutes:6`, `expires_at` (giá và ETA là số demo cố định) | `INVALID_DESTINATION`, `RIDE_PROVIDER_ERROR` |
-| `ride_confirm` | `quote_id`, `confirm` | `confirm=true`: mở lại Grab; `false`: huỷ quote. Mỗi quote dùng một lần | `{quote_id, ride_id, ride_status:"requested"}` hoặc `{quote_id, ride_id:null, ride_status:"cancelled"}` | `QUOTE_NOT_FOUND`, `QUOTE_EXPIRED`, `QUOTE_ALREADY_USED`, `RIDE_CONFIRM_FAILED` |
 | `music_play` | `song` (`"Tên - Nghệ sĩ"`), `volume?` 0-100, `spotify_uri?` | Đặt âm lượng, phát qua Spotify App Remote hoặc media session; chờ tới khi đúng bài đang phát | `track_id` (URI hoặc `null`), `title`, `artist`, `playback_state:"playing"`, `provider:"Spotify"`, `volume` | `SONG_NOT_FOUND`, `MUSIC_ACCOUNT_NOT_CONNECTED`, `SUBSCRIPTION_INACTIVE`, `PLAYBACK_FAILED` |
 | `music_stop` | `{}` | Tạm dừng các media session; nhạc vốn đã tắt vẫn coi là thành công | `{playback_state:"stopped"}` | `PLAYBACK_STOP_FAILED` |
 | `music_volume` | đúng một trong `level` 0-100 hoặc `direction` `up`/`down` | Đặt `STREAM_MUSIC`; `direction` đổi một bước = max/10 | `{volume_state:"changed", level}` | `INVALID_VOLUME`, `VOLUME_CHANGE_FAILED` |

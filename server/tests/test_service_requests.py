@@ -15,8 +15,6 @@ from app.schemas.service_requests import (
     MusicVolumeRequest,
     NavigationStartRequest,
     NavigationStopRequest,
-    RideConfirmRequest,
-    RideQuoteRequest,
 )
 
 BASE_REQUEST: dict[str, Any] = {
@@ -25,19 +23,6 @@ BASE_REQUEST: dict[str, Any] = {
 }
 
 REQUEST_EXAMPLES: tuple[tuple[type[BaseModel], dict[str, Any]], ...] = (
-    (
-        RideQuoteRequest,
-        BASE_REQUEST
-        | {
-            "current_location": {"lat": 10.7769, "lng": 106.7009},
-            "destination": {
-                "address": "Đại học Bách Khoa TP.HCM",
-                "lat": 10.7721,
-                "lng": 106.6578,
-            },
-        },
-    ),
-    (RideConfirmRequest, BASE_REQUEST | {"quote_id": "quote-123", "confirm": True}),
     (MusicPlayRequest, BASE_REQUEST | {"song": "Nơi này có anh", "volume": 60}),
     (MusicStopRequest, BASE_REQUEST),
     (MusicVolumeRequest, BASE_REQUEST | {"direction": "up"}),
@@ -62,47 +47,6 @@ def test_documented_request_example_validates(
     request = request_model.model_validate(payload)
 
     assert request.model_dump()["request_id"] is not None
-
-
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [
-        ("lat", -90),
-        ("lat", 90),
-        ("lng", -180),
-        ("lng", 180),
-    ],
-)
-def test_current_location_accepts_coordinate_boundaries(field: str, value: int) -> None:
-    """Accept documented current-location coordinate boundaries."""
-    location = {"lat": 10.0, "lng": 106.0, field: value}
-    request = RideQuoteRequest.model_validate(
-        BASE_REQUEST
-        | {
-            "current_location": location,
-            "destination": {"address": "Destination"},
-        }
-    )
-
-    assert getattr(request.current_location, field) == value
-
-
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [("lat", -90.1), ("lat", 90.1), ("lng", -180.1), ("lng", 180.1)],
-)
-def test_current_location_rejects_out_of_range_coordinate(field: str, value: float) -> None:
-    """Reject current-location coordinates outside documented ranges."""
-    location = {"lat": 10.0, "lng": 106.0, field: value}
-
-    with pytest.raises(ValidationError):
-        RideQuoteRequest.model_validate(
-            BASE_REQUEST
-            | {
-                "current_location": location,
-                "destination": {"address": "Destination"},
-            }
-        )
 
 
 @pytest.mark.parametrize(
@@ -209,7 +153,6 @@ def test_documented_request_rejects_unexpected_field(
 @pytest.mark.parametrize(
     ("request_model", "field", "extra_payload"),
     [
-        (RideConfirmRequest, "quote_id", {"confirm": True}),
         (MusicPlayRequest, "song", {}),
         (NavigationStopRequest, "navigation_id", {}),
         (ContactCallRequest, "name", {}),
@@ -231,7 +174,6 @@ def test_client_supplied_field_rejects_whitespace_only_value(
 @pytest.mark.parametrize(
     ("request_model", "field", "extra_payload"),
     [
-        (RideConfirmRequest, "quote_id", {"confirm": True}),
         (MusicPlayRequest, "song", {}),
         (NavigationStopRequest, "navigation_id", {}),
         (ContactCallRequest, "name", {}),

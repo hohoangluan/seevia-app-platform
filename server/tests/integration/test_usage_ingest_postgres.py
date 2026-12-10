@@ -271,3 +271,17 @@ async def test_batch_over_500_is_400(postgres_session_factory: AsyncSessionFacto
             headers={"Authorization": f"Bearer {token}"},
         )
     assert response.status_code == 400
+
+
+async def test_retired_feature_cannot_start_new_usage(
+    db_session: AsyncSession, postgres_session_factory: AsyncSessionFactory
+) -> None:
+    """Reject retired attempts without dropping active events in the same batch."""
+    at = vn("2026-11-22 10:00:00")
+    retired = ev("attempt_started", at, attempt_id=uuid4(), task_id=uuid4(), feature="ride")
+    active = ev("attempt_started", at, attempt_id=uuid4(), task_id=uuid4(), feature="navigation")
+    async with usage_client(postgres_session_factory) as (client, token):
+        result = await post_events(client, token, [retired, active])
+    assert result["accepted"] == 1
+    assert result["rejected"] == [{"event_id": retired["event_id"], "code": "INVALID_EVENT"}]
+    assert (await db_session.scalars(select(UsageAttempt.feature))).all() == ["navigation"]

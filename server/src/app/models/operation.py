@@ -205,3 +205,12 @@ Index(
     Operation.client_id,
     Operation.created_at.desc(),
 )
+
+
+class RetiredOperation(Base):
+    """Original row retained for migration rollback, outside active processing."""
+
+    __tablename__ = "retired_operations"
+
+    request_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    record: Mapped[JsonObject] = mapped_column(JSONB, nullable=False)

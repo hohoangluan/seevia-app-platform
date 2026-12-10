@@ -7,7 +7,7 @@ nhận kết quả và công bố qua status API / callback. Luồng chi tiết:
 
 ```text
 src/app/
-  actions.py        15 endpoint -> action -> timeout
+  actions.py        13 endpoint -> action -> timeout
   api/              router HTTP (service, status, device, glasses, auth, preferences, support, health)
   services/         nghiệp vụ: operation, device, glasses, auth, device_events
   repositories/     truy vấn PostgreSQL, khóa, cập nhật có điều kiện
@@ -61,7 +61,7 @@ docker compose -f compose.yaml up --build
 
 | Nhóm | Endpoint | Xác thực |
 |---|---|---|
-| Public | `POST /api/v1/service/{ride/quote, ride/confirm, music/play, music/stop, music/volume, navigation/start, navigation/stop, emergency/call, contact/call, contact/sms, messages/sms/read, location/get, capabilities, call/answer, call/reject}` | Public token, scope `service:execute` |
+| Public | `POST /api/v1/service/{music/play, music/stop, music/volume, navigation/start, navigation/stop, emergency/call, contact/call, contact/sms, messages/sms/read, location/get, capabilities, call/answer, call/reject}` | Public token, scope `service:execute` |
 | Public | `GET /api/v1/service/messages/contacts` | Public token, scope `calls:manage` |
 | Public | `GET /api/v1/requests/{request_id}` | Public token, scope `requests:read` |
 | Điện thoại | `POST /api/v1/device/{register, report, event, navigation/location}`, `POST /api/v1/device/glasses/{link, unlink}` | Device token |

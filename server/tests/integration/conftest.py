@@ -89,11 +89,11 @@ def _alembic_executable() -> Path:
     return Path(sys.executable).with_name(f"alembic{suffix}")
 
 
-def _run_migrations(database_url: str) -> None:
+def run_migration(database_url: str, command: str, revision: str) -> None:
     """Apply the checked-in migration via the existing alembic/env.py mechanism."""
     env = {**os.environ, "DATABASE_URL": database_url}
     result = subprocess.run(  # noqa: S603
-        [str(_alembic_executable()), "upgrade", "head"],
+        [str(_alembic_executable()), command, revision],
         cwd=_BACKEND_ROOT,
         env=env,
         capture_output=True,
@@ -102,7 +102,7 @@ def _run_migrations(database_url: str) -> None:
     )
     if result.returncode != 0:
         message = (
-            "alembic upgrade head failed for the PostgreSQL integration-test "
+            f"alembic {command} {revision} failed for the PostgreSQL integration-test "
             f"database:\n{result.stdout}\n{result.stderr}"
         )
         raise RuntimeError(message)
@@ -115,7 +115,7 @@ def postgres_engine(test_database_url: str) -> Iterator[AsyncEngine]:
     See the module docstring for why migrations run once per session and
     why the engine is built with ``NullPool``.
     """
-    _run_migrations(test_database_url)
+    run_migration(test_database_url, "upgrade", "head")
     engine = create_async_engine(test_database_url, poolclass=NullPool)
     try:
         yield engine

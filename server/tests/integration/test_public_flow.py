@@ -480,3 +480,25 @@ async def test_walking_fix_requires_delivered_phone_and_active_glasses_pair(
     assert unlink.is_success
     assert (await api.post(path, json=fix, headers=DEVICE)).json()["data"] == {"active": False}
     assert len(relayed) == 2
+
+
+@pytest.mark.parametrize("action", ["ride_quote", "ride_confirm"])
+async def test_report_for_retired_action_is_rejected(api: AsyncClient, action: str) -> None:
+    """A late Android report gets the permanent validation response."""
+    response = await api.post(
+        "/api/v1/device/report",
+        json=_report(
+            str(uuid4()),
+            action=action,
+            execution_state="failed",
+            result=None,
+            error={
+                "code": "UNSUPPORTED_ACTION",
+                "message": "Action is not supported",
+                "details": {},
+            },
+        ),
+        headers=DEVICE,
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"

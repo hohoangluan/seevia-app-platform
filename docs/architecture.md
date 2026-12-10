@@ -21,7 +21,7 @@ External API Client (server kính)
 server/ ── PostgreSQL (operations, devices, glasses_devices, users, ...)
    │  FCM data message {request_id, user_id, device_id, action, params_json}
    ▼
-mobile/ ── chạy handler trên điện thoại (gọi điện, nhạc, bản đồ, Grab, vị trí...)
+mobile/ ── chạy handler trên điện thoại (gọi điện, nhạc, bản đồ, vị trí...)
    │  POST /api/v1/device/report            Bearer device token
    ▼
 server/ ── cập nhật trạng thái cuối ── POST callback tới server kính (nếu cấu hình)
@@ -81,7 +81,7 @@ workers/ ──► repositories/, adapters/
 
 | Module | Trách nhiệm |
 |---|---|
-| `actions.py` | Bảng cố định endpoint → operation/action → timeout (15 action) |
+| `actions.py` | Bảng cố định endpoint → operation/action → timeout (13 action) |
 | `api/` | HTTP: xác thực, validate, envelope. Không truy vấn DB trực tiếp |
 | `services/operation.py` | Chấp nhận request: kính → user, fingerprint, idempotency |
 | `services/device.py` | Đăng ký điện thoại, nhận report |
@@ -96,7 +96,7 @@ workers/ ──► repositories/, adapters/
 | Package | Trách nhiệm |
 |---|---|
 | `command/` | Pipeline lệnh: `FcmPushReceiver` → `CommandExecutionService` → `CommandDispatcher` → `CommandStore` (SQLite) → `ReportFlusher` |
-| `actions/` | Handler theo nhóm: `CallActions`, `MusicActions`, `NavigationActions`, `RideActions`, `StatusActions`; `ActionRegistry` ánh xạ action → handler |
+| `actions/` | Handler theo nhóm: `CallActions`, `MusicActions`, `NavigationActions`, `StatusActions`; `ActionRegistry` ánh xạ action → handler |
 | `network/` | `DeviceApiClient` (API server), `GlassesServerClient`, `GlassesBleProvisioner` |
 | `core/` | `AppConfig` (SharedPreferences), `Timestamps` |
 | `launch/` | Mở màn hình từ nền qua full-screen notification |
@@ -112,7 +112,7 @@ kính, rồi chuyển fix qua callback để VH dẫn đường. Phản hồi `a
 cho app biết cần dừng GPS. AB không lưu lịch sử tọa độ.
 
 Handler báo thành công chỉ khi điện thoại xác nhận: `contact_call` chờ máy off-hook, `music_play`
-chờ âm thanh phát đúng bài ≥ 4 giây, `navigation_start` tự host báo rõ khi chưa bật được GPS. `ride_quote` báo lỗi khi không mở được Grab.
+chờ âm thanh phát đúng bài ≥ 4 giây, `navigation_start` tự host báo rõ khi chưa bật được GPS.
 
 ## 5. Trạng thái
 

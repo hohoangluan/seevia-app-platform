@@ -8,55 +8,6 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.schemas.common import AwareUtcDatetime, Latitude, Longitude, PhoneMessageApp
 
 
-class PriceEstimate(BaseModel):
-    """Provider ride-price estimate."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    currency: str
-    amount: float
-
-
-class RideQuoteResult(BaseModel):
-    """Final ride quote result."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    quote_id: str
-    product_type: str
-    price_estimate: PriceEstimate
-    eta_minutes: int
-    expires_at: AwareUtcDatetime
-
-
-class RideStatus(StrEnum):
-    """Contract-defined ride confirmation states."""
-
-    REQUESTED = "requested"
-    CANCELLED = "cancelled"
-
-
-class RideConfirmResult(BaseModel):
-    """Final result for confirming or cancelling a ride quote."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    quote_id: str
-    ride_id: str | None
-    ride_status: RideStatus
-
-    @model_validator(mode="after")
-    def validate_ride_id_for_status(self) -> Self:
-        """Match ride ID presence to requested versus cancelled status."""
-        if self.ride_status is RideStatus.REQUESTED and self.ride_id is None:
-            message = "ride_id is required when ride_status is requested"
-            raise ValueError(message)
-        if self.ride_status is RideStatus.CANCELLED and self.ride_id is not None:
-            message = "ride_id must be null when ride_status is cancelled"
-            raise ValueError(message)
-        return self
-
-
 class MusicPlayResult(BaseModel):
     """Final result after starting music playback."""
 
@@ -228,9 +179,7 @@ class LocationGetResult(BaseModel):
 
 
 type ActionResult = (
-    RideQuoteResult
-    | RideConfirmResult
-    | MusicPlayResult
+    MusicPlayResult
     | MusicStopResult
     | MusicVolumeResult
     | NavigationStartResult

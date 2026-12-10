@@ -21,7 +21,6 @@ Mọi giá trị đều là chuỗi (ràng buộc của FCM data).
 | `requested_priority` | luôn `high` |
 | `maps_url` | chỉ có ở `navigation_start`: URL Google Maps chỉ đường đi bộ tới `destination` (địa chỉ, hoặc `lat,lng`); thêm vào, không đổi `params_json` |
 
-`params_json` theo action: `contact_call {name}`, `ride_quote {current_location, destination}`,
-`ride_confirm {quote_id, confirm}`, `music_play {song, volume?}`, `music_stop {}`,
+`params_json` theo action: `contact_call {name}`, `music_play {song, volume?}`, `music_stop {}`,
 `music_volume {level | direction}`, `navigation_start {destination}`,
 `navigation_stop {navigation_id}`, `emergency_call {}`.

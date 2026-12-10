@@ -29,8 +29,6 @@ from app.schemas.service_requests import (
     MusicVolumeRequest,
     NavigationStartRequest,
     NavigationStopRequest,
-    RideConfirmRequest,
-    RideQuoteRequest,
     SmsReadRequest,
 )
 from app.schemas.service_results import ActionResult, MusicMatchData
@@ -61,28 +59,6 @@ PUBLIC_VALIDATION_RESPONSE: Final[dict[int | str, dict[str, Any]]] = {
 def _contract_only() -> Never:
     """Prevent contract-only handlers from being used as runtime behavior."""
     raise NotImplementedError
-
-
-@router.post(
-    "/api/v1/service/ride/quote",
-    response_model=AcceptedResponse,
-    status_code=status.HTTP_202_ACCEPTED,
-    responses=PUBLIC_VALIDATION_RESPONSE,
-)
-async def ride_quote(_request: RideQuoteRequest) -> Never:
-    """Describe the ride quote endpoint contract."""
-    _contract_only()
-
-
-@router.post(
-    "/api/v1/service/ride/confirm",
-    response_model=AcceptedResponse,
-    status_code=status.HTTP_202_ACCEPTED,
-    responses=PUBLIC_VALIDATION_RESPONSE,
-)
-async def ride_confirm(_request: RideConfirmRequest) -> Never:
-    """Describe the ride confirmation endpoint contract."""
-    _contract_only()
 
 
 @router.post(

@@ -34,9 +34,16 @@ def test_fixture_matches_command_payload_shape(path: Path) -> None:
     assert isinstance(json.loads(data["params_json"]), dict)
 
 
-def test_fixtures_cover_nine_actions() -> None:
-    """Đủ 9 action, mỗi tên là một Action hợp lệ của server."""
+def test_fixtures_cover_captured_actions() -> None:
+    """Keep one valid payload fixture for each action in the captured set."""
     names = {p.stem for p in FIXTURES.glob("*.json")}
 
-    assert len(names) == 9
-    assert names <= {a.value for a in Action}
+    assert names == {
+        Action.CONTACT_CALL,
+        Action.EMERGENCY_CALL,
+        Action.MUSIC_PLAY,
+        Action.MUSIC_STOP,
+        Action.MUSIC_VOLUME,
+        Action.NAVIGATION_START,
+        Action.NAVIGATION_STOP,
+    }

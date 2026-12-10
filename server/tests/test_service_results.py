@@ -14,25 +14,9 @@ from app.schemas.service_results import (
     MusicVolumeResult,
     NavigationStartResult,
     NavigationStopResult,
-    RideConfirmResult,
-    RideQuoteResult,
 )
 
 RESULT_EXAMPLES: tuple[tuple[type[BaseModel], dict[str, Any]], ...] = (
-    (
-        RideQuoteResult,
-        {
-            "quote_id": "quote-123",
-            "product_type": "standard",
-            "price_estimate": {"currency": "VND", "amount": 85_000},
-            "eta_minutes": 6,
-            "expires_at": "2026-08-02T10:05:00Z",
-        },
-    ),
-    (
-        RideConfirmResult,
-        {"quote_id": "quote-123", "ride_id": "ride-123", "ride_status": "requested"},
-    ),
     (
         MusicPlayResult,
         {
@@ -94,30 +78,6 @@ def test_documented_result_example_validates(
     result = result_model.model_validate(payload)
 
     assert result is not None
-
-
-@pytest.mark.parametrize(
-    "payload",
-    [
-        {"quote_id": "quote-123", "ride_id": None, "ride_status": "requested"},
-        {"quote_id": "quote-123", "ride_id": "ride-123", "ride_status": "cancelled"},
-    ],
-)
-def test_ride_confirm_result_rejects_ride_id_status_mismatch(
-    payload: dict[str, object],
-) -> None:
-    """Match ride ID presence to requested and cancelled outcomes."""
-    with pytest.raises(ValidationError):
-        RideConfirmResult.model_validate(payload)
-
-
-def test_ride_cancel_result_requires_null_ride_id() -> None:
-    """Accept the published cancelled result with no ride ID."""
-    result = RideConfirmResult.model_validate(
-        {"quote_id": "quote-123", "ride_id": None, "ride_status": "cancelled"}
-    )
-
-    assert result.ride_id is None
 
 
 @pytest.mark.parametrize(
@@ -207,47 +167,3 @@ def test_navigation_start_result_accepts_destination_coordinate_boundaries(
     )
 
     assert getattr(result.destination, field) == value
-
-
-def test_ride_quote_result_rejects_naive_expires_at() -> None:
-    """Reject a naive expires_at datetime on the ride quote result."""
-    with pytest.raises(ValidationError):
-        RideQuoteResult.model_validate(
-            {
-                "quote_id": "quote-123",
-                "product_type": "standard",
-                "price_estimate": {"currency": "VND", "amount": 85_000},
-                "eta_minutes": 6,
-                "expires_at": "2026-08-02T10:05:00",
-            }
-        )
-
-
-def test_ride_quote_result_normalizes_non_utc_expires_at() -> None:
-    """Normalize a non-UTC expires_at offset to UTC on the ride quote result."""
-    result = RideQuoteResult.model_validate(
-        {
-            "quote_id": "quote-123",
-            "product_type": "standard",
-            "price_estimate": {"currency": "VND", "amount": 85_000},
-            "eta_minutes": 6,
-            "expires_at": "2026-08-02T17:05:00+07:00",
-        }
-    )
-
-    assert result.expires_at.isoformat() == "2026-08-02T10:05:00+00:00"
-
-
-def test_ride_quote_result_accepts_utc_expires_at() -> None:
-    """Accept an already-UTC expires_at datetime on the ride quote result."""
-    result = RideQuoteResult.model_validate(
-        {
-            "quote_id": "quote-123",
-            "product_type": "standard",
-            "price_estimate": {"currency": "VND", "amount": 85_000},
-            "eta_minutes": 6,
-            "expires_at": "2026-08-02T10:05:00Z",
-        }
-    )
-
-    assert result.expires_at.isoformat() == "2026-08-02T10:05:00+00:00"

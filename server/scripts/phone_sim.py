@@ -76,7 +76,6 @@ DEFAULT_SCENARIO: dict[str, Any] = {
     "capabilities": {},  # ghi đè từng khoá của capabilities_get
 }
 STREAM_MAX = 15  # AudioManager.getStreamMaxVolume(STREAM_MUSIC) điển hình
-QUOTE_VALID_MINUTES = 5  # RideActions.kt QUOTE_VALID_MINUTES
 GEO_LAT, GEO_LNG = 10.7769, 106.7009  # kết quả geocode/location giả
 _DEFAULT_ENV = Path(__file__).resolve().parents[3] / ".env"
 
@@ -149,7 +148,6 @@ class PhoneSim:
             base_url=self.app_url, headers={"Authorization": f"Bearer {token}"}, timeout=10.0
         )
         self._tasks: set[asyncio.Task[None]] = set()
-        self._quotes: dict[str, dict[str, Any]] = {}
         self._navs: dict[str, str] = {}
         self._stream = STREAM_MAX * 6 // 10  # chỉ số âm lượng STREAM_MUSIC của máy giả (0..15)
         self._playing = False
@@ -395,37 +393,6 @@ class PhoneSim:
                     "MULTIPLE_CONTACTS_FOUND", "Multiple contacts matched", candidates=cands
                 )
             return True, {"contact_name": matches[0][0], "sms_sent": True}
-        if action == "ride_quote":  # RideActions.kt RideQuoteHandler
-            place = self._resolve_place(p.get("destination"))
-            if place is None or place["lat"] is None:
-                return self._err("INVALID_DESTINATION", "Destination could not be located")
-            qid = f"quote-{uuid.uuid4().hex[:8]}"
-            expires = int(time.time()) + QUOTE_VALID_MINUTES * 60
-            self._quotes[qid] = {"expires_at": expires, "used": False}
-            return True, {
-                "quote_id": qid,
-                "product_type": "GrabCar",
-                "price_estimate": {"currency": "VND", "amount": 85000},  # số nguyên như Kotlin
-                "eta_minutes": 6,
-                "expires_at": _ts(datetime.fromtimestamp(expires, UTC)),
-            }
-        if action == "ride_confirm":  # RideActions.kt RideConfirmHandler (thứ tự kiểm tra như app)
-            qid = str(p.get("quote_id", "")).strip()
-            quote = self._quotes.get(qid)
-            if quote is None:
-                return self._err("QUOTE_NOT_FOUND", f"No quote '{qid}' on this phone")
-            if quote["used"]:
-                return self._err("QUOTE_ALREADY_USED", f"Quote '{qid}' was already used")
-            if time.time() > quote["expires_at"]:
-                return self._err("QUOTE_EXPIRED", f"Quote '{qid}' has expired")
-            quote["used"] = True
-            if not p.get("confirm", False):
-                return True, {"quote_id": qid, "ride_id": None, "ride_status": "cancelled"}
-            return True, {
-                "quote_id": qid,
-                "ride_id": f"ride-{uuid.uuid4().hex[:8]}",
-                "ride_status": "requested",
-            }
         if action == "music_play":  # MusicActions.kt MusicPlayHandler (đường App Remote thành công)
             song = str(p.get("song", "")).strip()
             if not song:

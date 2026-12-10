@@ -33,8 +33,8 @@ def _new_operation(  # noqa: PLR0913 -- test builder: every field is an independ
     request_id: UUID | None = None,
     client_id: str = "client-1",
     user_id: str = "user-1",
-    operation: OperationName = OperationName.RIDE_QUOTE,
-    action: Action = Action.RIDE_QUOTE,
+    operation: OperationName = OperationName.MUSIC_PLAY,
+    action: Action = Action.MUSIC_PLAY,
     params: JsonObject | None = None,
     request_fingerprint: str = "a" * 64,
     callback_state: CallbackState = CallbackState.NOT_REQUIRED,
@@ -60,8 +60,8 @@ def _direct_operation(  # noqa: PLR0913 -- test builder: every field is an indep
     result: JsonObject | None = None,
     error: JsonObject | None = None,
     completed_at: datetime | None = None,
-    operation: OperationName = OperationName.RIDE_QUOTE,
-    action: Action = Action.RIDE_QUOTE,
+    operation: OperationName = OperationName.MUSIC_PLAY,
+    action: Action = Action.MUSIC_PLAY,
     request_fingerprint: str = "a" * 64,
     delivery_attempts: int = 0,
     callback_attempts: int = 0,
@@ -174,7 +174,7 @@ async def test_invalid_operation_and_action_enum_value_is_rejected(
 
 async def test_operation_action_mismatch_is_rejected(db_session: AsyncSession) -> None:
     """``operation != action`` violates ``ck_operations_mapping``."""
-    operation = _direct_operation(operation=OperationName.RIDE_QUOTE, action=Action.RIDE_CONFIRM)
+    operation = _direct_operation(operation=OperationName.MUSIC_PLAY, action=Action.MUSIC_STOP)
     db_session.add(operation)
 
     with pytest.raises(IntegrityError) as exc_info:

@@ -3,70 +3,6 @@ info:
   title: App Communication Server Public API
   version: 0.1.0
 paths:
-  /api/v1/service/ride/quote:
-    post:
-      summary: Ride Quote
-      description: Describe the ride quote endpoint contract.
-      operationId: ride_quote_api_v1_service_ride_quote_post
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RideQuoteRequest'
-        required: true
-      responses:
-        '202':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OkResponse_AcceptedData_'
-        '400':
-          description: Invalid request
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              example:
-                status: error
-                error:
-                  code: INVALID_REQUEST
-                  message: Invalid request
-                  details: {}
-      security:
-      - PublicBearerAuth: []
-  /api/v1/service/ride/confirm:
-    post:
-      summary: Ride Confirm
-      description: Describe the ride confirmation endpoint contract.
-      operationId: ride_confirm_api_v1_service_ride_confirm_post
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RideConfirmRequest'
-        required: true
-      responses:
-        '202':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OkResponse_AcceptedData_'
-        '400':
-          description: Invalid request
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              example:
-                status: error
-                error:
-                  code: INVALID_REQUEST
-                  message: Invalid request
-                  details: {}
-      security:
-      - PublicBearerAuth: []
   /api/v1/service/music/match:
     post:
       summary: Music Match
@@ -692,8 +628,6 @@ components:
       description: Data returned after a function request is accepted.
     ActionResult:
       anyOf:
-      - $ref: '#/components/schemas/RideQuoteResult'
-      - $ref: '#/components/schemas/RideConfirmResult'
       - $ref: '#/components/schemas/MusicPlayResult'
       - $ref: '#/components/schemas/MusicStopResult'
       - $ref: '#/components/schemas/MusicVolumeResult'
@@ -850,25 +784,6 @@ components:
       - sms_sent
       title: ContactSmsResult
       description: Final result after texting one uniquely matched contact.
-    CurrentLocation:
-      properties:
-        lat:
-          type: number
-          maximum: 90.0
-          minimum: -90.0
-          title: Lat
-        lng:
-          type: number
-          maximum: 180.0
-          minimum: -180.0
-          title: Lng
-      additionalProperties: false
-      type: object
-      required:
-      - lat
-      - lng
-      title: CurrentLocation
-      description: Current device location with contract-defined coordinate bounds.
     Destination:
       properties:
         address:
@@ -1425,8 +1340,6 @@ components:
     Operation:
       type: string
       enum:
-      - ride_quote
-      - ride_confirm
       - music_play
       - music_stop
       - music_volume
@@ -1496,21 +1409,6 @@ components:
       type: object
       title: PhoneContactsSyncData
       description: A maintenance notification was handed to the transport.
-    PriceEstimate:
-      properties:
-        currency:
-          type: string
-          title: Currency
-        amount:
-          type: number
-          title: Amount
-      additionalProperties: false
-      type: object
-      required:
-      - currency
-      - amount
-      title: PriceEstimate
-      description: Provider ride-price estimate.
     PublicError:
       properties:
         code:
@@ -1576,106 +1474,6 @@ components:
       - created_at
       - updated_at
       title: RequestStatusData[ActionResult]
-    RideConfirmRequest:
-      properties:
-        device_id:
-          type: string
-          title: Device Id
-        request_id:
-          type: string
-          format: uuid
-          title: Request Id
-        quote_id:
-          type: string
-          title: Quote Id
-        confirm:
-          type: boolean
-          title: Confirm
-      additionalProperties: false
-      type: object
-      required:
-      - device_id
-      - request_id
-      - quote_id
-      - confirm
-      title: RideConfirmRequest
-      description: Confirm or cancel a previously returned ride quote.
-    RideConfirmResult:
-      properties:
-        quote_id:
-          type: string
-          title: Quote Id
-        ride_id:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Ride Id
-        ride_status:
-          $ref: '#/components/schemas/RideStatus'
-      additionalProperties: false
-      type: object
-      required:
-      - quote_id
-      - ride_id
-      - ride_status
-      title: RideConfirmResult
-      description: Final result for confirming or cancelling a ride quote.
-    RideQuoteRequest:
-      properties:
-        device_id:
-          type: string
-          title: Device Id
-        request_id:
-          type: string
-          format: uuid
-          title: Request Id
-        current_location:
-          $ref: '#/components/schemas/CurrentLocation'
-        destination:
-          $ref: '#/components/schemas/Destination'
-      additionalProperties: false
-      type: object
-      required:
-      - device_id
-      - request_id
-      - current_location
-      - destination
-      title: RideQuoteRequest
-      description: Request a ride quote from the target device.
-    RideQuoteResult:
-      properties:
-        quote_id:
-          type: string
-          title: Quote Id
-        product_type:
-          type: string
-          title: Product Type
-        price_estimate:
-          $ref: '#/components/schemas/PriceEstimate'
-        eta_minutes:
-          type: integer
-          title: Eta Minutes
-        expires_at:
-          type: string
-          format: date-time
-          title: Expires At
-      additionalProperties: false
-      type: object
-      required:
-      - quote_id
-      - product_type
-      - price_estimate
-      - eta_minutes
-      - expires_at
-      title: RideQuoteResult
-      description: Final ride quote result.
-    RideStatus:
-      type: string
-      enum:
-      - requested
-      - cancelled
-      title: RideStatus
-      description: Contract-defined ride confirmation states.
     SmsMessage:
       properties:
         id:

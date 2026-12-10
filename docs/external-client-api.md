@@ -26,7 +26,7 @@ https://app.visioncare-host.uk/
 ```
 
 Toàn bộ endpoint bên dưới nối tiếp base URL này, ví dụ:
-`https://app.visioncare-host.uk/api/v1/service/ride/quote`.
+`https://app.visioncare-host.uk/api/v1/service/music/play`.
 
 ## 2. Xác thực
 
@@ -62,7 +62,7 @@ Mọi trường khác `extra="forbid"` — gửi thêm trường lạ sẽ bị 
   "status": "ok",
   "data": {
     "request_id": "550e8400-e29b-41d4-a716-446655440000",
-    "operation": "ride_quote",
+    "operation": "music_play",
     "request_state": "processing",
     "status_url": "/api/v1/requests/550e8400-e29b-41d4-a716-446655440000",
     "accepted_at": "2026-08-02T10:00:00Z"
@@ -108,8 +108,6 @@ Response lỗi tức thời (request bị từ chối trước khi thực thi):
 
 | Endpoint | `operation` | Input chính |
 |---|---|---|
-| `POST /api/v1/service/ride/quote` | `ride_quote` | Vị trí hiện tại, điểm đến |
-| `POST /api/v1/service/ride/confirm` | `ride_confirm` | `quote_id`, `confirm` |
 | `POST /api/v1/service/music/play` | `music_play` | Tên bài hát, âm lượng tùy chọn |
 | `POST /api/v1/service/music/stop` | `music_stop` | Không có input ngoài trường chung |
 | `POST /api/v1/service/music/volume` | `music_volume` | Hướng hoặc mức âm lượng |
@@ -128,68 +126,7 @@ Response lỗi tức thời (request bị từ chối trước khi thực thi):
 
 ## 6. Chi tiết từng endpoint
 
-### 6.1. `POST /api/v1/service/ride/quote` — Lấy báo giá chuyến đi
-
-Request:
-
-```json
-{
-  "device_id": "glasses-123",
-  "request_id": "550e8400-e29b-41d4-a716-446655440000",
-  "current_location": { "lat": 10.7769, "lng": 106.7009 },
-  "destination": {
-    "address": "Đại học Bách Khoa TP.HCM",
-    "lat": 10.7721,
-    "lng": 106.6578
-  }
-}
-```
-
-| Trường | Bắt buộc | Kiểu | Ý nghĩa |
-|---|---|---|---|
-| `current_location.lat` | Có | number | Vĩ độ hiện tại, `-90..90` |
-| `current_location.lng` | Có | number | Kinh độ hiện tại, `-180..180` |
-| `destination.address` | Có điều kiện | string | Bắt buộc khi không có `lat/lng` |
-| `destination.lat`/`destination.lng` | Có điều kiện | number | Phải đi cùng nhau |
-
-Kết quả cuối (`data.result` qua status API/callback):
-
-```json
-{
-  "quote_id": "quote-123",
-  "product_type": "standard",
-  "price_estimate": { "currency": "VND", "amount": 85000 },
-  "eta_minutes": 6,
-  "expires_at": "2026-08-02T10:05:00Z"
-}
-```
-
-Mã lỗi: `INVALID_LOCATION`, `INVALID_DESTINATION`, `RIDE_ACCOUNT_NOT_CONNECTED`, `NO_RIDE_AVAILABLE`, `RIDE_PROVIDER_ERROR`.
-
-### 6.2. `POST /api/v1/service/ride/confirm` — Xác nhận hoặc hủy đặt xe
-
-Request:
-
-```json
-{
-  "device_id": "glasses-123",
-  "request_id": "550e8400-e29b-41d4-a716-446655440001",
-  "quote_id": "quote-123",
-  "confirm": true
-}
-```
-
-| Trường | Bắt buộc | Kiểu | Ý nghĩa |
-|---|---|---|---|
-| `quote_id` | Có | string | ID nhận từ kết quả `ride/quote` |
-| `confirm` | Có | boolean | `true`: đặt xe; `false`: hủy quy trình đặt xe |
-
-Kết quả cuối khi `confirm = true`: `{"quote_id", "ride_id", "ride_status": "requested"}`.
-Khi `confirm = false`: `{"quote_id", "ride_id": null, "ride_status": "cancelled"}`.
-
-Mã lỗi: `QUOTE_NOT_FOUND`, `QUOTE_EXPIRED`, `QUOTE_ALREADY_USED`, `RIDE_CONFIRM_FAILED`.
-
-### 6.3. `POST /api/v1/service/music/play` — Phát nhạc
+### 6.1. `POST /api/v1/service/music/play` — Phát nhạc
 
 Request:
 
@@ -211,7 +148,7 @@ Kết quả cuối: `{"track_id", "title", "artist", "playback_state": "playing"
 
 Mã lỗi: `SONG_NOT_FOUND`, `MUSIC_ACCOUNT_NOT_CONNECTED`, `SUBSCRIPTION_INACTIVE`, `PLAYBACK_FAILED`.
 
-### 6.4. `POST /api/v1/service/music/stop` — Dừng nhạc
+### 6.2. `POST /api/v1/service/music/stop` — Dừng nhạc
 
 Request: chỉ gồm `device_id`, `request_id`.
 
@@ -219,7 +156,7 @@ Kết quả cuối: `{"playback_state": "stopped"}`.
 
 Mã lỗi: `NO_ACTIVE_PLAYBACK`, `PLAYBACK_STOP_FAILED`.
 
-### 6.5. `POST /api/v1/service/music/volume` — Thay đổi âm lượng
+### 6.3. `POST /api/v1/service/music/volume` — Thay đổi âm lượng
 
 Request theo hướng:
 
@@ -244,7 +181,7 @@ Kết quả cuối: `{"volume_state": "changed", "level"}`.
 
 Mã lỗi: `INVALID_VOLUME`, `VOLUME_CHANGE_FAILED`.
 
-### 6.6. `POST /api/v1/service/navigation/start` — Bắt đầu điều hướng đi bộ
+### 6.4. `POST /api/v1/service/navigation/start` — Bắt đầu điều hướng đi bộ
 
 Request theo địa chỉ hoặc tọa độ:
 
@@ -273,7 +210,7 @@ Kết quả cuối: `{"navigation_id", "navigation_state": "navigating", "travel
 
 Mã lỗi: `CURRENT_LOCATION_UNAVAILABLE`, `INVALID_DESTINATION`, `LOCATION_PERMISSION_DENIED`, `NAVIGATION_PROVIDER_ERROR`, `NAVIGATION_START_FAILED`.
 
-### 6.7. `POST /api/v1/service/navigation/stop` — Dừng điều hướng
+### 6.5. `POST /api/v1/service/navigation/stop` — Dừng điều hướng
 
 Request:
 
@@ -285,7 +222,7 @@ Kết quả cuối: `{"navigation_id", "navigation_state": "stopped"}`.
 
 Mã lỗi: `NAVIGATION_NOT_FOUND`, `NAVIGATION_ALREADY_STOPPED`, `NAVIGATION_STOP_FAILED`.
 
-### 6.8. `POST /api/v1/service/emergency/call` — Gọi khẩn cấp
+### 6.6. `POST /api/v1/service/emergency/call` — Gọi khẩn cấp
 
 Request: chỉ gồm `device_id`, `request_id`. App dùng số khẩn cấp đã cấu hình sẵn
 trên điện thoại, gửi vị trí qua SMS và thực hiện chu kỳ gọi.
@@ -308,7 +245,7 @@ Kết quả cuối:
 
 Mã lỗi: `EMERGENCY_CONTACT_NOT_CONFIGURED`, `CURRENT_LOCATION_UNAVAILABLE`, `CALL_PERMISSION_DENIED`, `SMS_PERMISSION_DENIED`, `CALL_FAILED`, `SMS_FAILED`.
 
-### 6.9. `POST /api/v1/service/contact/call` — Gọi người trong danh bạ
+### 6.7. `POST /api/v1/service/contact/call` — Gọi người trong danh bạ
 
 Request:
 
@@ -339,19 +276,19 @@ Khi trùng nhiều liên hệ, request chuyển `failed` với:
 
 Mã lỗi: `CONTACT_NOT_FOUND`, `MULTIPLE_CONTACTS_FOUND`, `CONTACT_PERMISSION_DENIED`, `CALL_PERMISSION_DENIED`, `CALL_FAILED`.
 
-### 6.10. `POST /api/v1/service/location/get` — Vị trí hiện tại của điện thoại
+### 6.8. `POST /api/v1/service/location/get` — Vị trí hiện tại của điện thoại
 
 Kết quả cuối: `{"lat", "lng", "address", "captured_at"}`; `address` là `null` khi không tra được địa chỉ.
 
 Mã lỗi: `LOCATION_PERMISSION_DENIED`, `CURRENT_LOCATION_UNAVAILABLE`.
 
-### 6.11. `POST /api/v1/service/capabilities` — Quyền và cài đặt trên điện thoại
+### 6.9. `POST /api/v1/service/capabilities` — Quyền và cài đặt trên điện thoại
 
 Kết quả cuối: `{"capabilities": {...}}` với các khóa `notification_listener`, `system_alert_window`,
 `battery_optimization_off`, `background_location` (`always` | `while_using` | `never`), `fine_location`,
 `read_contacts`, `read_phone_state`, `call_phone`, `send_sms`, `read_sms`, `emergency_contact_set`.
 
-### 6.12. `POST /api/v1/service/call/answer` và `/call/reject` — Nghe / từ chối cuộc gọi đến
+### 6.10. `POST /api/v1/service/call/answer` và `/call/reject` — Nghe / từ chối cuộc gọi đến
 
 Gửi trong lúc điện thoại đang đổ chuông (sau sự kiện `call_incoming`, mục 8.1).
 
@@ -359,7 +296,7 @@ Kết quả cuối: `{"call_state": "answered"}` hoặc `{"call_state": "rejecte
 
 Mã lỗi: `NO_INCOMING_CALL`, `CALL_PERMISSION_DENIED`, `CALL_CONTROL_UNSUPPORTED`, `CALL_CONTROL_FAILED`.
 
-### 6.13. `POST /api/v1/service/messages/sms/read` — Đọc SMS và tin ứng dụng
+### 6.11. `POST /api/v1/service/messages/sms/read` — Đọc SMS và tin ứng dụng
 
 Request chỉ gồm `device_id` và `request_id`. Action `sms_read` có hạn 20 giây. Điện thoại gộp SMS chưa đọc với thông báo ứng dụng trong 48 giờ, mới nhất trước. Kết quả có tối đa 20 tin và mỗi nội dung tối đa 1000 ký tự.
 
@@ -374,7 +311,7 @@ Tin ứng dụng có `app` và có thể có `title` (Grab) hoặc `group` (chat
 
 `{"messages":[]}` là kết quả thành công. Điện thoại vẫn trả tin ứng dụng khi thiếu quyền đọc SMS. Nếu không có tin ứng dụng để trả thì thiếu quyền đọc SMS trả `SMS_READ_PERMISSION_DENIED` và lỗi đọc hộp thư trả `SMS_READ_FAILED`.
 
-### 6.14. Danh bạ người thân cho VH
+### 6.12. Danh bạ người thân cho VH
 
 `GET /api/v1/service/messages/contacts?glasses_device_id=glasses-123` dùng Public Bearer token
 với scope `calls:manage`. `user_id` là query tùy chọn để xác nhận khớp chủ kính.

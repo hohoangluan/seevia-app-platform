@@ -30,8 +30,6 @@ from app.schemas.service_requests import (  # noqa: TC001
     MusicVolumeRequest,
     NavigationStartRequest,
     NavigationStopRequest,
-    RideConfirmRequest,
-    RideQuoteRequest,
     ServiceRequest,
     SmsReadRequest,
 )
@@ -89,18 +87,6 @@ _ACCEPTED: Final[dict[str, Any]] = {
     "response_model": AcceptedResponse,
     "status_code": status.HTTP_202_ACCEPTED,
 }
-
-
-@router.post("/ride/quote", **_ACCEPTED)
-async def post_ride_quote(body: RideQuoteRequest, accept: Accept) -> AcceptedResponse:
-    """Ask the phone for a ride quote."""
-    return await accept(Action.RIDE_QUOTE, body)
-
-
-@router.post("/ride/confirm", **_ACCEPTED)
-async def post_ride_confirm(body: RideConfirmRequest, accept: Accept) -> AcceptedResponse:
-    """Confirm or cancel a ride quote."""
-    return await accept(Action.RIDE_CONFIRM, body)
 
 
 @router.post("/music/match", response_model=OkResponse[MusicMatchData])

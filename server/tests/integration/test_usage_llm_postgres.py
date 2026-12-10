@@ -145,3 +145,44 @@ async def test_admin_llm_endpoint_prices_tokens(
     assert {m["model"] for m in body["by_model"]} == {"ag/gemini-3.8-flash", "gemma-4-26b"}
     assert body["by_feature"][0]["feature"] == "chat"
     assert body["by_feature"][0]["attempts"] == 1
+
+
+async def test_dashboard_excludes_historical_retired_feature(
+    db_session: AsyncSession, postgres_session_factory: AsyncSessionFactory
+) -> None:
+    """Old usage and token rows coexist with active features without counting toward them."""
+    day = vn("2026-11-22 10:00:00")
+    for feature in ("ride", "navigation", "emergency_call"):
+        att, task, _ = attempt(feature, day, day, "success")
+        # Rows written by the pre-retirement version remain in PostgreSQL.
+        await db_session.execute(
+            text(
+                "INSERT INTO usage_attempts"
+                " (attempt_id, task_id, feature, started_at, finished_at, status)"
+                " VALUES (:att, :task, :feature, :day, :day, 'success')"
+            ),
+            {"att": att, "task": task, "feature": feature, "day": day},
+        )
+        await db_session.execute(
+            text(
+                "INSERT INTO usage_tasks (task_id, feature, started_at, finished_at, status)"
+                " VALUES (:task, :feature, :day, :day, 'success')"
+            ),
+            {"task": task, "feature": feature, "day": day},
+        )
+        await db_session.commit()
+        await _ingest_and_roll(postgres_session_factory, [_call("2026-11-22 10:00:02", att)])
+
+    await make_admin(postgres_session_factory)
+    async with admin_client(postgres_session_factory) as client:
+        token = await login(client)
+        date_range = {"period": "custom", "from": "2026-11-22", "to": "2026-11-22"}
+        go = await client.get("/api/v1/admin/stats/go", params=date_range, headers=auth(token))
+        llm = await client.get("/api/v1/admin/stats/llm", params=date_range, headers=auth(token))
+    assert go.status_code == llm.status_code == 200
+    assert {feature["key"] for feature in go.json()["features"]} == {"directions", "alert_mode"}
+    assert llm.json()["attempts"] == llm.json()["totals"]["calls"] == 2
+    assert {feature["feature"] for feature in llm.json()["by_feature"]} == {
+        "emergency_call",
+        "navigation",
+    }

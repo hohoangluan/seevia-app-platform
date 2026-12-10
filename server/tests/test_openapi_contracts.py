@@ -10,8 +10,6 @@ from scripts.export_openapi import find_stale_contracts
 from app.contract_api import create_device_contract_app, create_public_contract_app
 
 PUBLIC_PATHS = {
-    "/api/v1/service/ride/quote",
-    "/api/v1/service/ride/confirm",
     "/api/v1/service/music/match",
     "/api/v1/service/music/play",
     "/api/v1/service/music/stop",
@@ -64,8 +62,6 @@ def test_public_and_device_contract_paths_are_separated(test_app: FastAPI) -> No
         "/health/live",
         "/health/ready",
         "/api/v1/requests/{request_id}",
-        "/api/v1/service/ride/quote",
-        "/api/v1/service/ride/confirm",
         "/api/v1/service/music/match",
         "/api/v1/service/music/play",
         "/api/v1/service/music/stop",

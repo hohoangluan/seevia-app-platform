@@ -168,8 +168,6 @@ components:
     Action:
       type: string
       enum:
-      - ride_quote
-      - ride_confirm
       - music_play
       - music_stop
       - music_volume

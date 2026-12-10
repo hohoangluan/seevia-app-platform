@@ -29,15 +29,6 @@ class ServiceRequest(BaseModel):
 VolumeLevel = Annotated[int, Field(ge=0, le=100)]
 
 
-class CurrentLocation(BaseModel):
-    """Current device location with contract-defined coordinate bounds."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    lat: Latitude
-    lng: Longitude
-
-
 class Destination(BaseModel):
     """Destination represented by an address, a coordinate pair, or both."""
 
@@ -59,20 +50,6 @@ class Destination(BaseModel):
             message = "destination requires address or lat/lng"
             raise ValueError(message)
         return self
-
-
-class RideQuoteRequest(ServiceRequest):
-    """Request a ride quote from the target device."""
-
-    current_location: CurrentLocation
-    destination: Destination
-
-
-class RideConfirmRequest(ServiceRequest):
-    """Confirm or cancel a previously returned ride quote."""
-
-    quote_id: TrimmedNonEmptyStr
-    confirm: bool
 
 
 class MusicMatchRequest(BaseModel):

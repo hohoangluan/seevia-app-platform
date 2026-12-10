@@ -50,7 +50,7 @@ App Communication Server không thực hiện:
 
 - Suy luận action từ nội dung tự do.
 - Điều phối chuỗi nghiệp vụ.
-- Gọi API của ride, music hoặc map provider.
+- Gọi API của music hoặc map provider.
 - Thực thi chức năng thay cho điện thoại.
 
 ### 2.3. Ứng dụng điện thoại
@@ -68,8 +68,6 @@ External API Client chỉ sử dụng các endpoint dưới đây.
 
 | Endpoint | Input chính | Kết quả |
 |---|---|---|
-| `POST /api/v1/service/ride/quote` | Vị trí hiện tại, điểm đến | Báo giá và ETA |
-| `POST /api/v1/service/ride/confirm` | `quote_id`, `confirm` | Trạng thái đặt hoặc hủy xe |
 | `POST /api/v1/service/music/play` | Tên bài hát, âm lượng tùy chọn | Track và trạng thái phát |
 | `POST /api/v1/service/music/stop` | Thông tin người dùng | Trạng thái dừng |
 | `POST /api/v1/service/music/volume` | Hướng hoặc mức âm lượng | Trạng thái âm lượng |
@@ -154,7 +152,7 @@ External API Client
 | Report Receiver | Internal | Nhận kết quả từ `/api/v1/device/report` |
 | Result Publisher | Internal | Cập nhật Status API và gửi callback |
 
-Server không chứa Ride Service, Music Service, Navigation Service hoặc Call Service. Các tên này chỉ được dùng làm nhóm endpoint.
+Server không chứa Music Service, Navigation Service hoặc Call Service. Các tên này chỉ được dùng làm nhóm endpoint.
 
 ### 5.2. Internal App Execution Pipeline
 
@@ -186,7 +184,7 @@ Pipeline là xử lý nội bộ. External API Client không nhận push token, 
 | Action Dispatcher | Ánh xạ `action` đến feature handler |
 | Feature Handlers | Thực thi từng chức năng chuyên biệt |
 | Device Capability Adapters | Truy cập vị trí, danh bạ, cuộc gọi, SMS và âm lượng |
-| Provider Adapters | Kết nối dịch vụ ride, music và map |
+| Provider Adapters | Kết nối dịch vụ music và map |
 | Report Client | Gửi internal report về server |
 | Local Config | Lưu `user_id`, số khẩn cấp và cấu hình demo |
 | Demo UI | Hiển thị lệnh, trạng thái và kết quả |
@@ -198,7 +196,6 @@ Handler chỉ giao tiếp qua interface của adapter. Nhà cung cấp được 
 | Adapter | Interface | Triển khai tham chiếu |
 |---|---|---|
 | Push Adapter | Nhận push command | Firebase Cloud Messaging |
-| Ride Adapter | Báo giá, đặt và theo dõi chuyến | Uber API/SDK |
 | Music Catalog Adapter | Tìm kiếm nội dung âm nhạc | Apple Music Catalog API |
 | Media Playback Adapter | Phát, dừng và điều chỉnh âm lượng | MusicKit |
 | Navigation Adapter | Bắt đầu, duy trì và dừng turn-by-turn realtime | Google Maps Navigation SDK |
@@ -251,7 +248,7 @@ Mọi function endpoint trả `HTTP 202 Accepted`:
   "status": "ok",
   "data": {
     "request_id": "550e8400-e29b-41d4-a716-446655440000",
-    "operation": "ride_quote",
+    "operation": "music_play",
     "request_state": "processing",
     "status_url": "/api/v1/requests/550e8400-e29b-41d4-a716-446655440000",
     "accepted_at": "2026-08-02T10:00:00Z"
@@ -272,8 +269,6 @@ Giá trị `data.operation`:
 
 | Endpoint | `data.operation` |
 |---|---|
-| `ride/quote` | `ride_quote` |
-| `ride/confirm` | `ride_confirm` |
 | `music/play` | `music_play` |
 | `music/stop` | `music_stop` |
 | `music/volume` | `music_volume` |
@@ -348,12 +343,12 @@ Response khi thực thi lỗi:
   "status": "ok",
   "data": {
     "request_id": "550e8400-e29b-41d4-a716-446655440000",
-    "operation": "ride_quote",
+    "operation": "music_play",
     "request_state": "failed",
     "result": null,
     "error": {
-      "code": "NO_RIDE_AVAILABLE",
-      "message": "No ride is available",
+      "code": "SONG_NOT_FOUND",
+      "message": "Song not found",
       "details": {}
     },
     "created_at": "2026-08-02T10:00:00Z",
@@ -390,132 +385,11 @@ HTTP/1.1 200 OK
 
 Server retry callback khi timeout hoặc nhận HTTP `5xx`.
 
-Đối với các mục 6.4–6.12:
+Đối với các mục 6.6–6.12:
 
 - Response tiếp nhận luôn dùng cấu trúc `HTTP 202` tại mục 6.1.
 - Kết quả cuối luôn dùng response đầy đủ tại mục 6.2 hoặc callback tại mục 6.3.
 - Mỗi mục bên dưới định nghĩa request body và cấu trúc `data.result` tương ứng.
-
-### 6.4. Lấy báo giá chuyến đi
-
-```http
-POST /api/v1/service/ride/quote
-```
-
-Request:
-
-```json
-{
-  "device_id": "glasses-123",
-  "request_id": "550e8400-e29b-41d4-a716-446655440000",
-  "current_location": {
-    "lat": 10.7769,
-    "lng": 106.7009
-  },
-  "destination": {
-    "address": "Đại học Bách Khoa TP.HCM",
-    "lat": 10.7721,
-    "lng": 106.6578
-  }
-}
-```
-
-| Trường request | Bắt buộc | Kiểu | Ý nghĩa |
-|---|---|---|---|
-| `device_id` | Có | string | Thiết bị kính đã pairing với người dùng cần lấy báo giá trên điện thoại |
-| `request_id` | Có | UUID string | ID duy nhất của lần lấy báo giá |
-| `current_location` | Có | object | Vị trí bắt đầu chuyến đi |
-| `current_location.lat` | Có | number | Vĩ độ hiện tại, từ `-90` đến `90` |
-| `current_location.lng` | Có | number | Kinh độ hiện tại, từ `-180` đến `180` |
-| `destination` | Có | object | Điểm đến cần báo giá |
-| `destination.address` | Có điều kiện | string | Địa chỉ điểm đến; bắt buộc khi không có `lat/lng` |
-| `destination.lat` | Có điều kiện | number | Vĩ độ điểm đến; đi cùng `destination.lng` |
-| `destination.lng` | Có điều kiện | number | Kinh độ điểm đến; đi cùng `destination.lat` |
-
-Kết quả cuối trong `data.result`:
-
-```json
-{
-  "quote_id": "quote-123",
-  "product_type": "standard",
-  "price_estimate": {
-    "currency": "VND",
-    "amount": 85000
-  },
-  "eta_minutes": 6,
-  "expires_at": "2026-08-02T10:05:00Z"
-}
-```
-
-| Trường kết quả | Kiểu | Ý nghĩa |
-|---|---|---|
-| `quote_id` | string | ID báo giá dùng cho endpoint `ride/confirm` |
-| `product_type` | string | Loại phương tiện hoặc gói dịch vụ |
-| `price_estimate` | object | Thông tin giá dự kiến |
-| `price_estimate.currency` | string | Mã tiền tệ ISO 4217 |
-| `price_estimate.amount` | number | Số tiền dự kiến |
-| `eta_minutes` | integer | Số phút dự kiến xe đến điểm đón |
-| `expires_at` | datetime | Thời điểm báo giá hết hiệu lực |
-
-Mã lỗi kết quả: `INVALID_LOCATION`, `INVALID_DESTINATION`, `RIDE_ACCOUNT_NOT_CONNECTED`, `NO_RIDE_AVAILABLE`, `RIDE_PROVIDER_ERROR`.
-
-### 6.5. Xác nhận hoặc hủy đặt xe
-
-```http
-POST /api/v1/service/ride/confirm
-```
-
-Request:
-
-```json
-{
-  "device_id": "glasses-123",
-  "request_id": "550e8400-e29b-41d4-a716-446655440001",
-  "quote_id": "quote-123",
-  "confirm": true
-}
-```
-
-| Trường request | Bắt buộc | Kiểu | Ý nghĩa |
-|---|---|---|---|
-| `device_id` | Có | string | Thiết bị kính đã pairing với người dùng sở hữu báo giá |
-| `request_id` | Có | UUID string | ID duy nhất của yêu cầu xác nhận/hủy |
-| `quote_id` | Có | string | ID nhận từ kết quả `ride/quote` |
-| `confirm` | Có | boolean | `true`: đặt xe; `false`: hủy quy trình đặt xe |
-
-Kết quả khi `confirm = true`:
-
-```json
-{
-  "quote_id": "quote-123",
-  "ride_id": "ride-123",
-  "ride_status": "requested"
-}
-```
-
-| Trường kết quả | Kiểu | Ý nghĩa |
-|---|---|---|
-| `quote_id` | string | Báo giá đã được xử lý |
-| `ride_id` | string/null | ID chuyến đi; `null` khi `confirm = false` |
-| `ride_status` | enum | `requested` khi đã gửi yêu cầu đặt xe |
-
-Kết quả khi `confirm = false`:
-
-```json
-{
-  "quote_id": "quote-123",
-  "ride_id": null,
-  "ride_status": "cancelled"
-}
-```
-
-| Trường kết quả | Kiểu | Ý nghĩa |
-|---|---|---|
-| `quote_id` | string | Báo giá đã được hủy |
-| `ride_id` | null | Không tạo chuyến đi |
-| `ride_status` | enum | `cancelled`: quy trình đặt xe đã dừng |
-
-Mã lỗi kết quả: `QUOTE_NOT_FOUND`, `QUOTE_EXPIRED`, `QUOTE_ALREADY_USED`, `RIDE_CONFIRM_FAILED`.
 
 ### 6.6. Phát nhạc
 
@@ -1097,7 +971,7 @@ Response `HTTP 200`:
 |---|---|---|
 | `data.unlinked` | boolean | `true` nếu có pairing active bị hủy; `false` nếu `user_id` không có pairing nào |
 
-Mọi endpoint Public Service API (mục 6.4–6.12) resolve `device_id` trong
+Mọi endpoint Public Service API (mục 6.6–6.12) resolve `device_id` trong
 request body sang `user_id` nội bộ qua bảng pairing này trước khi thực thi.
 `device_id` chưa từng pairing hoặc pairing đã bị unlink trả `404` với
 `error.code = "GLASSES_DEVICE_NOT_LINKED"`.
@@ -1191,38 +1065,6 @@ Toàn bộ pipeline là nội bộ. Mỗi endpoint tạo đúng một action; se
 
 Các luồng trong mục này thuộc xử lý nội bộ của server và ứng dụng, không thuộc Public API contract.
 
-### 8.1. Đặt xe
-
-#### Lấy báo giá
-
-```text
-POST /api/v1/service/ride/quote
-    ↓
-action = ride_quote
-    ↓
-Ride Handler nhận vị trí hiện tại và điểm đến
-    ↓
-Ride Adapter lấy loại xe, giá và ETA
-    ↓
-Ứng dụng report quote_id và thông tin báo giá
-```
-
-#### Xác nhận hoặc hủy
-
-```text
-POST /api/v1/service/ride/confirm
-    ↓
-action = ride_confirm
-    ↓
-Ride Handler nhận quote_id và confirm
-    ↓
-Ride Adapter xác nhận hoặc hủy
-    ↓
-Ứng dụng report ride_id và ride_status
-```
-
-Các thay đổi trạng thái chuyến đi được ứng dụng gửi thành internal report mới với cùng `ride_id`.
-
 ### 8.2. Điều khiển âm nhạc
 
 ```text
@@ -1301,7 +1143,6 @@ Contact Handler tìm tên trong danh bạ
 |---|---|
 | Tổng quan | Kết nối server, thiết bị, push token, quyền và command gần nhất |
 | Cấu hình | `user_id`, `device_id`, số khẩn cấp và tài khoản provider |
-| Đặt xe | Vị trí, điểm đến, báo giá, xác nhận và trạng thái chuyến |
 | Âm nhạc | Tên bài hát, Play, Stop, âm lượng và trạng thái |
 | Điều hướng | Điểm đến, Start, `navigation_id`, Stop và trạng thái realtime |
 | Khẩn cấp | Số đã cấu hình, nút chạy thử và trạng thái gọi/SMS |
@@ -1356,8 +1197,8 @@ App Communication Server chỉ lưu dữ liệu phục vụ giao nhận:
 
 Server không quản lý:
 
-- OAuth token hoặc phiên đăng nhập của ride/music provider.
-- Quote, chuyến đi và playback session như trạng thái nghiệp vụ nội bộ.
+- OAuth token hoặc phiên đăng nhập của music provider.
+- Phiên điều hướng và playback session như trạng thái nghiệp vụ nội bộ.
 - Danh bạ, số khẩn cấp, vị trí và quyền trên thiết bị.
 - Kiến trúc hoặc trạng thái xử lý nội bộ của External API Client.
 
