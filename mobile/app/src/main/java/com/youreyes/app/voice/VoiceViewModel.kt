@@ -116,6 +116,7 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The microphone permission was refused. */
     fun onMicDenied(permanently: Boolean) {
+        dialogue.cancel()
         val text = if (permanently) {
             "Chưa có quyền micro nên chưa nghe được lệnh. Mở Cài đặt, chọn Ứng dụng, SeeVia, Quyền, rồi bật Micro."
         } else {
@@ -134,6 +135,7 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
         session?.cancel()
 
         if (!SpeechRecognizer.isRecognitionAvailable(app)) {
+            dialogue.cancel()
             respond(
                 "Điện thoại này chưa có dịch vụ nhận giọng nói. Hãy cài hoặc bật ứng dụng Google rồi thử lại.",
                 listenAfter = false,
@@ -167,12 +169,13 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             override fun onResults(results: Bundle?) {
+                if (sr !== recognizer) return
                 val alternatives = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
                 handleHeard(alternatives)
             }
 
             override fun onError(error: Int) {
-                if (error == SpeechRecognizer.ERROR_CLIENT) return // we cancelled it ourselves
+                if (sr !== recognizer) return
                 handleError(error)
             }
         })
@@ -221,7 +224,8 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
                 VoiceReply("Máy chưa có gói tiếng Việt để nhận giọng nói. Vào Cài đặt, Google, Giọng nói để tải gói tiếng Việt.")
             else -> VoiceReply("Không nghe được. Kiểm tra micro rồi chạm Nói lệnh lại.")
         }
-        // A question was waiting: dialogue.nothingHeard() already cancelled it.
+        // A network or recogniser failure must not leave an SOS prompt armed for the next session.
+        dialogue.cancel()
         respond(reply.text, listenAfter = false)
     }
 
@@ -321,8 +325,10 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun destroyRecognizer() {
-        recognizer?.let { runCatching { it.cancel() }; runCatching { it.destroy() } }
+        val old = recognizer ?: return
         recognizer = null
+        runCatching { old.cancel() }
+        runCatching { old.destroy() }
     }
 
     override fun onCleared() {

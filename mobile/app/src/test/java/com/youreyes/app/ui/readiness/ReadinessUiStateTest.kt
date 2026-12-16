@@ -16,9 +16,22 @@ class ReadinessUiStateTest {
         sms = true,
         call = true,
         phoneState = true,
+        answerCalls = true,
+        callControlSupported = true,
         emergencyContactSet = true,
         bluetooth = true,
     )
+
+    @Test
+    fun `incoming call control requires both permissions and support for rejecting calls`() {
+        listOf(
+            allReady.copy(phoneState = false),
+            allReady.copy(answerCalls = false),
+            allReady.copy(callControlSupported = false),
+        ).forEach { snapshot ->
+            assertEquals(ReadinessKey.PHONE_STATE, ReadinessUiState.build(snapshot).missing.single().key)
+        }
+    }
 
     @Test
     fun `nothing is shown as ready before the first check`() {

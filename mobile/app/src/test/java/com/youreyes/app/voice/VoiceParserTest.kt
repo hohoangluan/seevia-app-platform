@@ -42,7 +42,15 @@ class VoiceParserTest {
     }
 
     @Test
+    fun negated_requests_do_not_start_sos() {
+        for (heard in listOf("đừng gọi khẩn cấp", "không cần cấp cứu", "hủy SOS", "khoan gọi cấp cứu")) {
+            assertEquals(heard, VoiceCommand.Stop, parse(heard))
+        }
+    }
+
+    @Test
     fun open_screens() {
+        assertEquals(VoiceCommand.Open(VoiceScreen.SAFETY), parse("mở SOS"))
         assertEquals(VoiceCommand.Open(VoiceScreen.SAFETY), parse("mở an toàn"))
         assertEquals(VoiceCommand.Open(VoiceScreen.PROFILE), parse("mở hồ sơ"))
         assertEquals(VoiceCommand.Open(VoiceScreen.HOME), parse("mở trang chủ"))
@@ -100,6 +108,16 @@ class VoiceParserTest {
     fun confirmation_yes() {
         listOf("có", "Có ạ", "vâng", "đồng ý", "được", "ừ", "ok", "gọi đi", "gửi đi", "chắc chắn", "xác nhận").forEach {
             assertEquals(it, true, VoiceParser.parseConfirmation(it))
+        }
+    }
+
+    @Test
+    fun confirmation_accepts_polite_replies_but_not_requests_to_wait() {
+        for (heard in listOf("vâng ạ", "có, gọi ngay", "gọi giúp tôi", "xác nhận gọi đi")) {
+            assertEquals(heard, true, VoiceParser.parseConfirmation(heard))
+        }
+        for (heard in listOf("đừng gọi", "chưa gọi", "khoan gọi", "đừng, gọi sau")) {
+            assertEquals(heard, false, VoiceParser.parseConfirmation(heard))
         }
     }
 

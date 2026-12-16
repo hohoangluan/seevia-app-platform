@@ -7,14 +7,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.messaging.FirebaseMessaging
 import com.youreyes.app.BuildConfig
+import com.youreyes.app.actions.EmergencyCall
 import com.youreyes.app.contacts.ContactsSync
 import com.youreyes.app.core.AppConfig
 import com.youreyes.app.voice.AppVoiceEnv
 import com.youreyes.app.voice.GlassesBrief
 import com.youreyes.app.network.DeviceRegisterPayload
 import com.youreyes.app.network.DeviceApiClient
-import com.youreyes.app.network.GlassesLinkPayload
-import com.youreyes.app.ui.glasses.GlassesLinkViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -83,10 +82,17 @@ class OverviewViewModel(application: Application) : AndroidViewModel(application
     fun onUserIdChange(id: String)     = _uiState.update { it.copy(userId = id) }
     fun onDeviceIdChange(id: String)   = _uiState.update { it.copy(deviceId = id) }
     fun onBearerTokenChange(t: String) = _uiState.update { it.copy(bearerToken = t) }
-    /** Saved at once: the SOS button and the voice command read it from preferences, not from this screen. */
+    fun refreshEmergencyContact() {
+        val saved = EmergencyCall.savedNumber(getApplication<Application>())
+        _uiState.update { it.copy(emergencyContact = saved) }
+    }
+
+    /** Called only after explicit save or deletion. Never persist a draft. */
     fun onEmergencyContactChange(v: String) {
-        _uiState.update { it.copy(emergencyContact = v) }
-        prefs.edit().putString(AppConfig.KEY_EMERGENCY_CONTACT, v.trim()).apply()
+        EmergencyCall.saveContact(v) { number ->
+            prefs.edit().putString(AppConfig.KEY_EMERGENCY_CONTACT, number).apply()
+            _uiState.update { it.copy(emergencyContact = number) }
+        }
     }
 
     /** Fills user_id/device_id with fresh random-suffixed defaults; still editable afterward. */
@@ -128,24 +134,25 @@ class OverviewViewModel(application: Application) : AndroidViewModel(application
 
                 if (result.isSuccess) {
                     // Persist for FcmPushReceiver auto re-register
-                    prefs.edit()
-                        .putString(AppConfig.KEY_BASE_URL,      state.serverUrl.trimEnd('/'))
+                    val editor = prefs.edit()
+                    if (prefs.getString(AppConfig.KEY_USER_ID, null) != state.userId.trim()) {
+                        editor.remove(AppConfig.KEY_PAIRED_GLASSES_ID)
+                    }
+                    editor.putString(AppConfig.KEY_BASE_URL,      state.serverUrl.trimEnd('/'))
                         .putString(AppConfig.KEY_USER_ID,       state.userId.trim())
                         .putString(AppConfig.KEY_DEVICE_ID,     state.deviceId.trim())
                         .putString(AppConfig.KEY_FCM_TOKEN,     fcmToken)
                         .putString(AppConfig.KEY_BEARER_TOKEN,  state.bearerToken)
-                        .putString(AppConfig.KEY_EMERGENCY_CONTACT, state.emergencyContact.trim())
                         .apply()
 
                     ContactsSync.enqueue(getApplication<Application>())
-                    linkDemoGlassesIfConfigured(state.serverUrl.trimEnd('/'), state.bearerToken, state.userId.trim())
 
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             isRegistered = true,
                             pushToken = fcmToken,
-                            registrationMessage = "Đã kết nối máy chủ. Kính có thể gửi lệnh tới điện thoại.",
+                            registrationMessage = "Điện thoại đã kết nối máy chủ. Mở mục Kính để kiểm tra liên kết.",
                         )
                     }
                 } else {
@@ -159,21 +166,6 @@ class OverviewViewModel(application: Application) : AndroidViewModel(application
                 }
             }
         }
-    }
-
-    /**
-     * Pairs the glasses a demo build names, so the server can route requests to this phone
-     * without anyone typing a serial. Runs on the registration coroutine (already off the
-     * main thread); a failure is logged and leaves the manual pairing screen as the way out.
-     */
-    private fun linkDemoGlassesIfConfigured(baseUrl: String, bearerToken: String, userId: String) {
-        val pairedId = prefs.getString(AppConfig.KEY_PAIRED_GLASSES_ID, "") ?: ""
-        if (!OverviewUiState.shouldAutoLinkGlasses(BuildConfig.DEMO_GLASSES_DEVICE_ID, pairedId)) return
-
-        val glassesId = GlassesLinkViewModel.normalizedDeviceId(BuildConfig.DEMO_GLASSES_DEVICE_ID)
-        DeviceApiClient().linkGlassesDevice(baseUrl, bearerToken, GlassesLinkPayload(userId = userId, deviceId = glassesId))
-            .onSuccess { prefs.edit().putString(AppConfig.KEY_PAIRED_GLASSES_ID, glassesId).apply() }
-            .onFailure { Log.w(TAG, "Demo glasses link failed: ${it.message}") }
     }
 
     companion object {

@@ -8,7 +8,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,7 +22,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.youreyes.app.actions.EmergencyCall
-import com.youreyes.app.core.AppConfig
 import com.youreyes.app.ui.components.GradientButton
 import com.youreyes.app.ui.components.InlineMessage
 import com.youreyes.app.ui.components.PanelCard
@@ -42,9 +40,8 @@ fun SafetyScreen(
     val context = LocalContext.current
     val colors = AppTheme.colors
     val overviewViewModel: OverviewViewModel = viewModel()
-    val overviewState by overviewViewModel.uiState.collectAsState()
-
-    val emergencyPhone = overviewState.emergencyContact.ifBlank { EmergencyCall.savedNumber(context) }
+    // The profile can contain a partially typed number. Only show the actual SOS target here.
+    var emergencyPhone by remember { mutableStateOf(EmergencyCall.savedNumber(context)) }
 
     var editedPhone by remember(emergencyPhone) { mutableStateOf(emergencyPhone) }
     var notice by remember { mutableStateOf("") }
@@ -53,14 +50,31 @@ fun SafetyScreen(
 
     fun savePhone(newPhone: String) {
         val trimmed = newPhone.trim()
+        if (!EmergencyCall.validContact(trimmed)) {
+            notice = EmergencyCall.CONTACT_ERROR
+            noticeIsError = true
+            return
+        }
         overviewViewModel.onEmergencyContactChange(trimmed)
-        AppConfig.prefs(context).edit().putString(AppConfig.KEY_EMERGENCY_CONTACT, trimmed).apply()
+        emergencyPhone = trimmed
         notice = if (trimmed.isBlank()) "Đã xóa số khẩn cấp." else "Đã lưu số khẩn cấp: $trimmed"
         noticeIsError = false
     }
 
     fun placeEmergencyCall() {
-        val result = EmergencyCall.start(context)
+        val current = EmergencyCall.savedNumber(context)
+        if (current.isNotBlank() && !EmergencyCall.contactReady(current)) {
+            notice = "Chưa gọi. Hãy lưu số người thân hợp lệ trước."
+            noticeIsError = true
+            return
+        }
+        if (current != emergencyPhone) {
+            emergencyPhone = current
+            notice = "Số khẩn cấp đã thay đổi. Hãy xác nhận lại trước khi gọi."
+            noticeIsError = true
+            return
+        }
+        val result = EmergencyCall.start(context, current)
         notice = EmergencyCall.describe(result)
         noticeIsError = result is EmergencyCall.Result.NoNumber || result is EmergencyCall.Result.Failed
     }
@@ -76,7 +90,7 @@ fun SafetyScreen(
                     color = colors.ink,
                 )
                 Text(
-                    text = "Chạm nút SOS 3 lần liên tiếp để gọi người thân.",
+                    text = "Chạm nút SOS 3 lần liên tiếp để gọi người thân. Nút này chỉ gọi điện.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.inkSecondary,
                     modifier = Modifier.padding(top = 2.dp, bottom = 16.dp),
@@ -92,24 +106,29 @@ fun SafetyScreen(
         PanelCard {
             OutlinedTextField(
                 value = editedPhone,
-                onValueChange = { editedPhone = it },
+                onValueChange = { editedPhone = it; notice = "" },
                 label = { Text("Số điện thoại người thân") },
-                supportingText = { Text("Ví dụ: 0912345678") },
+                isError = !EmergencyCall.validContact(editedPhone),
+                supportingText = {
+                    Text(if (EmergencyCall.validContact(editedPhone)) "Ví dụ: 0912345678" else EmergencyCall.CONTACT_ERROR)
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier.fillMaxWidth(),
             )
+            val clearing = editedPhone.isBlank() && emergencyPhone.isNotBlank()
             GradientButton(
-                text = "Lưu số khẩn cấp",
+                text = if (clearing) "Xóa số khẩn cấp" else "Lưu số khẩn cấp",
+                enabled = editedPhone.trim() != emergencyPhone && EmergencyCall.validContact(editedPhone),
                 onClick = { savePhone(editedPhone) },
-                onClickLabel = "lưu số điện thoại khẩn cấp",
+                onClickLabel = if (clearing) "xóa số khẩn cấp đã lưu" else "lưu số điện thoại khẩn cấp",
             )
         }
 
-        if (emergencyPhone.isNotBlank()) {
+        if (EmergencyCall.contactReady(emergencyPhone)) {
             RowCard(
-                title = "Gọi khẩn cấp ngay",
-                subtitle = "Gọi tới số $emergencyPhone. Sẽ hỏi lại trước khi gọi.",
+                title = "Xác nhận số trước khi gọi",
+                subtitle = "Mở hộp xác nhận cho số ${EmergencyCall.spokenNumber(emergencyPhone)}.",
                 icon = Icons.Default.Call,
                 iconTone = colors.danger,
                 onClick = { confirming = true },

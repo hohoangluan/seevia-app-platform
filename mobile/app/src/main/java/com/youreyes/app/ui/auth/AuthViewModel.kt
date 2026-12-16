@@ -115,8 +115,11 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private fun applySessionResult(result: Result<AuthSession>, action: UserErrors.Action) {
         if (result.isSuccess) {
             val session = result.getOrThrow()
-            prefs.edit()
-                .putString(AppConfig.KEY_ACCESS_TOKEN, session.accessToken)
+            val editor = prefs.edit()
+            if (prefs.getString(AppConfig.KEY_USER_ID, null) != session.publicUserId) {
+                editor.remove(AppConfig.KEY_PAIRED_GLASSES_ID)
+            }
+            editor.putString(AppConfig.KEY_ACCESS_TOKEN, session.accessToken)
                 .putString(AppConfig.KEY_ACCOUNT_UUID, session.userId)
                 .putString(AppConfig.KEY_PHONE_NUMBER, session.phoneNumber)
                 .putString(AppConfig.KEY_DISPLAY_NAME, session.displayName ?: "")

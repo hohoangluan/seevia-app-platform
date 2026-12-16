@@ -5,7 +5,6 @@ import android.content.Context
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
-import com.youreyes.app.core.AppConfig
 import com.youreyes.app.core.Timestamps
 
 /**
@@ -42,7 +41,7 @@ class CapabilitiesGetHandler : ActionHandler {
             else -> "while_using"
         }
         val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val emergencyContact = AppConfig.prefs(context).getString(AppConfig.KEY_EMERGENCY_CONTACT, null)
+        val emergencyContact = EmergencyCall.savedNumber(context)
 
         return success(
             "capabilities" to linkedMapOf(
@@ -56,7 +55,7 @@ class CapabilitiesGetHandler : ActionHandler {
                 "call_phone" to granted(Manifest.permission.CALL_PHONE),
                 "send_sms" to granted(Manifest.permission.SEND_SMS),
                 "read_sms" to granted(Manifest.permission.READ_SMS),
-                "emergency_contact_set" to !emergencyContact.isNullOrBlank(),
+                "emergency_contact_set" to EmergencyCall.contactReady(emergencyContact),
             )
         )
     }

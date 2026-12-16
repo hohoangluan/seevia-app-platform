@@ -35,15 +35,34 @@ object EmergencyCall {
     /** Digits and a leading plus only, which is all `tel:` needs. */
     fun dialable(number: String): String {
         val trimmed = number.trim()
-        val plus = if (trimmed.startsWith("+")) "+" else ""
-        return plus + trimmed.filter { it.isDigit() }
+        val body = trimmed.removePrefix("+")
+        // Never turn a contact label like "Mẹ 2" or a masked number into a dial target.
+        if (body.any { it !in '0'..'9' && it !in "().- " && !it.isWhitespace() }) return ""
+        val digits = body.filter { it in '0'..'9' }
+        if (digits.isEmpty()) return ""
+        return if (trimmed.startsWith("+")) "+$digits" else digits
+    }
+
+    const val CONTACT_ERROR = "Chưa lưu. Nhập số người thân từ 8 đến 15 chữ số, có thể thêm + ở đầu."
+
+    /** Only an empty edit clears the contact. Invalid input must leave the previous value intact. */
+    fun validContact(value: String): Boolean = value.isBlank() || contactReady(value)
+
+    fun contactReady(value: String): Boolean = dialable(value).removePrefix("+").length in 8..15
+
+    fun confirmedTarget(shown: String, saved: String): String? =
+        saved.takeIf { contactReady(it) && dialable(shown) == dialable(it) }
+
+    fun saveContact(value: String, persist: (String) -> Unit): Boolean {
+        if (!validContact(value)) return false
+        persist(value.trim())
+        return true
     }
 
     /** What is read out before the call is placed: digits grouped so a screen reader says them one by one. */
     fun spokenNumber(number: String): String = dialable(number).toList().joinToString(" ")
 
-    fun start(context: Context): Result {
-        val number = savedNumber(context)
+    fun start(context: Context, number: String = savedNumber(context)): Result {
         val dial = dialable(number)
         if (dial.isEmpty()) return Result.NoNumber
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) ==

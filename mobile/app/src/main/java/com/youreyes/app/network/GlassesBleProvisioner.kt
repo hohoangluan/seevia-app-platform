@@ -51,18 +51,8 @@ import kotlin.coroutines.resume
  */
 class GlassesBleProvisioner(private val context: Context) {
 
-    /**
-     * 🔴 Lọc theo UUID DỊCH VỤ, KHÔNG theo tên.
-     *
-     * Bản đầu của tool laptop lọc theo tên và nó hỏng im lặng: hệ điều hành trả
-     * `name = null` cho mọi thiết bị chưa ghép đôi, nên chiếc kính đang quảng
-     * bá ngay bên cạnh vẫn bị bỏ qua — nhìn từ ngoài giống hệt "kính không bật
-     * BLE". Android cũng vậy: `ScanResult.device.name` thường null cho tới khi
-     * đọc được scan response.
-     *
-     * Tên vẫn dùng được để HIỂN THỊ, lấy từ `scanRecord.deviceName`, nhưng
-     * không bao giờ dùng để lọc.
-     */
+    // The UART service is shared by many devices. A missing advertised
+    // identifier means we cannot choose a recipient for the Wi-Fi password.
     companion object {
         val NUS_SERVICE: UUID = UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9e")
         val NUS_RX: UUID = UUID.fromString("6e400002-b5a3-f393-e0a9-e50e24dcca9e")
@@ -134,7 +124,7 @@ class GlassesBleProvisioner(private val context: Context) {
      * đóng GATT và dừng quét.
      */
     @SuppressLint("MissingPermission") // đã kiểm bằng missingPermissions() ở đầu hàm
-    suspend fun provision(ssid: String, password: String): Result {
+    suspend fun provision(expectedId: String, ssid: String, password: String): Result {
         val missing = missingPermissions()
         if (missing.isNotEmpty()) return Result.MissingPermissions(missing)
 
@@ -147,7 +137,7 @@ class GlassesBleProvisioner(private val context: Context) {
             ?: return Result.Unavailable("Bluetooth đang tắt. Bật lên rồi thử lại.")
 
         val device = try {
-            withTimeout(SCAN_TIMEOUT_MS) { scanForGlasses(scanner) }
+            withTimeout(SCAN_TIMEOUT_MS) { scanForGlasses(scanner, expectedId) }
         } catch (_: TimeoutCancellationException) {
             null
         } ?: return Result.NotFound
@@ -166,7 +156,7 @@ class GlassesBleProvisioner(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun scanForGlasses(scanner: android.bluetooth.le.BluetoothLeScanner):
+    private suspend fun scanForGlasses(scanner: android.bluetooth.le.BluetoothLeScanner, expectedId: String):
         BluetoothDevice = suspendCancellableCoroutine { cont ->
         val filter = ScanFilter.Builder()
             .setServiceUuid(ParcelUuid(NUS_SERVICE))
@@ -177,7 +167,7 @@ class GlassesBleProvisioner(private val context: Context) {
 
         val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
-                if (!cont.isActive) return
+                if (!cont.isActive || !matchesProvisioningTarget(expectedId, result.scanRecord?.deviceName)) return
                 scanner.stopScan(this)
                 cont.resume(result.device)
             }
@@ -354,3 +344,8 @@ class GlassesBleProvisioner(private val context: Context) {
         }
     }
 }
+
+
+// This checks for accidental selection of another device, not cryptographic proof.
+internal fun matchesProvisioningTarget(expectedId: String, receivedId: String?): Boolean =
+    expectedId.isNotBlank() && expectedId == receivedId

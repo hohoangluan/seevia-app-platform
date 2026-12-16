@@ -58,10 +58,10 @@ class OverviewUiStateTest {
     }
 
     @Test
-    fun `glasses are linked by themselves only when a demo id is configured and none is paired`() {
-        assertTrue(OverviewUiState.shouldAutoLinkGlasses(configuredId = "01", pairedId = ""))
-        assertFalse(OverviewUiState.shouldAutoLinkGlasses(configuredId = "", pairedId = ""))
-        assertFalse(OverviewUiState.shouldAutoLinkGlasses(configuredId = "  ", pairedId = ""))
-        assertFalse(OverviewUiState.shouldAutoLinkGlasses(configuredId = "01", pairedId = "glasses-02"))
+    fun `glasses are suggested only when a demo id is configured and none is paired`() {
+        assertTrue(OverviewUiState.shouldSuggestGlasses(configuredId = "01", pairedId = ""))
+        assertFalse(OverviewUiState.shouldSuggestGlasses(configuredId = "", pairedId = ""))
+        assertFalse(OverviewUiState.shouldSuggestGlasses(configuredId = "  ", pairedId = ""))
+        assertFalse(OverviewUiState.shouldSuggestGlasses(configuredId = "01", pairedId = "glasses-02"))
     }
 }

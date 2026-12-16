@@ -26,6 +26,8 @@ data class ReadinessSnapshot(
     val sms: Boolean,
     val call: Boolean,
     val phoneState: Boolean,
+    val answerCalls: Boolean,
+    val callControlSupported: Boolean,
     val emergencyContactSet: Boolean,
     val bluetooth: Boolean,
 )
@@ -82,7 +84,7 @@ data class ReadinessUiState(val items: List<ReadinessItem> = emptyList()) {
                 ReadinessItem(
                     ReadinessKey.EMERGENCY_CONTACT,
                     "Người thân khẩn cấp",
-                    "Để gọi và nhắn tin khẩn cấp khi bấm SOS.",
+                    "Nút SOS trên điện thoại chỉ gọi. Lệnh khẩn cấp từ kính còn có thể gửi tin nhắn.",
                     snapshot.emergencyContactSet,
                 ),
                 ReadinessItem(
@@ -112,8 +114,10 @@ data class ReadinessUiState(val items: List<ReadinessItem> = emptyList()) {
                 ReadinessItem(
                     ReadinessKey.PHONE_STATE,
                     "Trạng thái cuộc gọi",
-                    "Để biết khi có cuộc gọi đến và báo cho kính.",
-                    snapshot.phoneState,
+                    if (snapshot.callControlSupported)
+                        "Cần quyền đọc trạng thái và trả lời điện thoại để nghe hoặc từ chối cuộc gọi từ kính."
+                    else "Cần Android 9 trở lên để hỗ trợ cả nghe và từ chối cuộc gọi từ kính.",
+                    snapshot.phoneState && snapshot.answerCalls && snapshot.callControlSupported,
                 ),
                 ReadinessItem(
                     ReadinessKey.BLUETOOTH,

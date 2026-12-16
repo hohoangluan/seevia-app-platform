@@ -154,6 +154,7 @@ private fun OtpCard(state: AuthUiState, onOtpCodeChange: (String) -> Unit, onSub
                 value = state.otpCode,
                 onValueChange = onOtpCodeChange,
                 label = { Text("Mã xác thực") },
+                visualTransformation = PasswordVisualTransformation(),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 modifier = Modifier.fillMaxWidth(),
@@ -208,6 +209,13 @@ private fun CredentialsCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (state.mode == AuthMode.REGISTER) {
+                Text(
+                    text = "Bản thử nghiệm cần mã từ người quản trị. Bạn sẽ chưa nhận mã qua SMS.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = mutedColor,
+                )
+            }
             OutlinedTextField(
                 value = state.phoneNumber,
                 onValueChange = onPhoneNumberChange,

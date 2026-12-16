@@ -37,11 +37,13 @@ object UserErrors {
         status == 401 && action == Action.OTP -> "Mã xác thực chưa đúng hoặc đã hết hạn. Kiểm tra mã rồi nhập lại."
         status == 401 -> "Phiên đăng nhập đã hết hạn. Vào mục Tài khoản để đăng nhập lại."
         status == 409 && action == Action.REGISTER -> "Số điện thoại này đã có tài khoản. Hãy chọn Đăng nhập."
+        status == 409 && action == Action.GLASSES_LINK ->
+            "Kính đã liên kết với tài khoản khác. Kiểm tra số máy hoặc gỡ liên kết từ tài khoản cũ."
         status == 409 && action == Action.WIFI ->
             "Kính chưa nghe được máy chủ. Nối điện thoại vào Wi-Fi VisionCare-Setup (mật khẩu visioncare) rồi gửi lại."
         status == 409 -> "Việc này đã được làm rồi hoặc đang chờ xử lý."
-        status == 404 && action == Action.WIFI -> "Máy chủ chưa thấy kính này kết nối. Kiểm tra số máy in trên gọng kính."
-        status == 404 && action == Action.GLASSES_LINK -> "Không tìm thấy kính có số máy này. Kiểm tra lại số in trên gọng kính."
+        status == 404 && action == Action.WIFI -> "Máy chủ chưa hỗ trợ đổi Wi-Fi cho kính này. Liên hệ hỗ trợ để được hướng dẫn."
+        status == 404 && action == Action.GLASSES_LINK -> "Không tìm thấy kính có số máy này. Kiểm tra lại số máy."
         status == 404 -> "Không tìm thấy thông tin cần tìm. Thử lại sau."
         status == 400 || status == 422 -> when (action) {
             Action.REGISTER -> "Thông tin chưa hợp lệ. Số điện thoại cần đủ số và mật khẩu ít nhất 6 ký tự."

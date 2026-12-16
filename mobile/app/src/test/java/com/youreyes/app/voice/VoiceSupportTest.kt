@@ -66,6 +66,9 @@ class VoiceSupportTest {
         assertEquals("0901234567", EmergencyCall.dialable(" 0901 234-567 "))
         assertEquals("+84901234567", EmergencyCall.dialable("+84 901 234 567"))
         assertEquals("", EmergencyCall.dialable("abc"))
+        for (invalid in listOf("+", "Mẹ 2", "++84", "***123", "0 +84")) {
+            assertEquals(invalid, "", EmergencyCall.dialable(invalid))
+        }
         assertEquals("1 1 5", EmergencyCall.spokenNumber("115"))
         assertFalse(EmergencyCall.describe(EmergencyCall.Result.NoNumber).isBlank())
     }

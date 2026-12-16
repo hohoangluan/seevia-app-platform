@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.youreyes.app.actions.EmergencyCall
 import com.youreyes.app.ui.components.SecondaryButton
 import com.youreyes.app.ui.theme.AppTheme
 
@@ -77,24 +78,24 @@ fun EmergencyConfirmDialog(
                     },
                 )
                 Text(
-                    text = if (number.isBlank()) {
-                        "Chưa có số khẩn cấp. Vào mục An toàn để nhập số người thân."
+                    text = if (!EmergencyCall.contactReady(number)) {
+                        "Chưa có số khẩn cấp hợp lệ. Vào mục An toàn để lưu số người thân."
                     } else {
-                        "Sẽ gọi ngay tới số $number."
+                        "Sẽ gọi tới số ${EmergencyCall.spokenNumber(number)}."
                     },
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.inkSecondary,
                     textAlign = TextAlign.Center,
                 )
                 SecondaryButton(text = "Không, quay lại", onClick = onDismiss)
-                if (number.isNotBlank()) {
+                if (EmergencyCall.contactReady(number)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 72.dp)
                             .clip(RoundedCornerShape(20.dp))
                             .background(colors.danger)
-                            .clickable(onClickLabel = "gọi khẩn cấp tới số $number", role = Role.Button, onClick = onConfirm)
+                            .clickable(onClickLabel = "gọi ngay cho người thân", role = Role.Button, onClick = onConfirm)
                             .padding(horizontal = 20.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,

@@ -60,8 +60,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.youreyes.app.actions.EmergencyCall
 import com.youreyes.app.ui.components.GradientButton
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -103,7 +105,10 @@ fun ProfileRoute(
     // Picks up a login that happened on the Tài Khoản tab (see
     // OverviewViewModel.refreshUserId doc) so the user_id shown/used here below
     // reflects the real logged-in identity without needing an app restart.
-    LaunchedEffect(Unit) { overviewViewModel.refreshUserId() }
+    LaunchedEffect(Unit) {
+        overviewViewModel.refreshUserId()
+        overviewViewModel.refreshEmergencyContact()
+    }
 
     val developerMode by DeveloperMode.enabled.collectAsState()
 
@@ -270,19 +275,37 @@ fun ProfileScreen(
 
         SectionLabel(text = "Số điện thoại khẩn cấp")
         PanelCard {
+            var draft by remember(state.emergencyContact) { mutableStateOf(state.emergencyContact) }
+            val valid = EmergencyCall.validContact(draft)
+            val changed = draft.trim() != state.emergencyContact.trim()
             Text(
                 text = "Người thân nhận cuộc gọi khi bạn bấm nút SOS hoặc nói “khẩn cấp”.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = mutedColor,
             )
             OutlinedTextField(
-                value = state.emergencyContact,
-                onValueChange = onEmergencyContactChange,
+                value = draft,
+                onValueChange = { draft = it },
                 label = { Text("Số điện thoại người thân") },
-                supportingText = { Text("Ví dụ: 0901234567. Lưu ngay khi bạn gõ.") },
+                isError = !valid,
+                supportingText = {
+                    val hint = when {
+                        !valid -> EmergencyCall.CONTACT_ERROR
+                        changed && draft.isBlank() -> "Bấm Xóa số khẩn cấp để bỏ số đã lưu."
+                        changed -> "Số mới chưa được lưu."
+                        draft.isBlank() -> "Chưa có số khẩn cấp."
+                        else -> "Đã lưu số khẩn cấp."
+                    }
+                    Text(hint, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier.fillMaxWidth(),
+            )
+            GradientButton(
+                text = if (changed && draft.isBlank()) "Xóa số khẩn cấp" else "Lưu số khẩn cấp",
+                enabled = valid && changed,
+                onClick = { onEmergencyContactChange(draft.trim()) },
             )
         }
 

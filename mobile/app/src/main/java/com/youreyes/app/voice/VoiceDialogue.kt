@@ -9,7 +9,7 @@ interface VoiceEnv {
     fun emergencyNumber(): String
 
     /** Places the emergency call; returns one sentence about what happened. */
-    fun startEmergency(): String
+    fun startEmergency(confirmedNumber: String): String
 
     fun open(screen: VoiceScreen)
 }
@@ -27,18 +27,19 @@ data class VoiceReply(val text: String, val listenForAnswer: Boolean = false)
  */
 class VoiceDialogue(private val env: VoiceEnv) {
 
-    private var emergencyRetries: Int? = null
+    private data class PendingCall(val number: String, val retries: Int = 0)
+    private var pending: PendingCall? = null
 
-    val isAwaitingAnswer: Boolean get() = emergencyRetries != null
+    val isAwaitingAnswer: Boolean get() = pending != null
 
     fun cancel() {
-        emergencyRetries = null
+        pending = null
     }
 
     /** The recogniser heard nothing usable. */
     fun nothingHeard(): VoiceReply {
         return if (isAwaitingAnswer) {
-            emergencyRetries = null
+            cancel()
             VoiceReply("Mình không nghe thấy câu trả lời nên đã huỷ. Chạm nút Nói lệnh để nói lại.")
         } else {
             VoiceReply("Mình không nghe thấy gì. Chạm nút Nói lệnh rồi nói lại, ví dụ: kính thế nào.")
@@ -49,7 +50,7 @@ class VoiceDialogue(private val env: VoiceEnv) {
         val heard = alternatives.firstOrNull { it.isNotBlank() }.orEmpty().trim()
         if (heard.isEmpty()) return nothingHeard()
 
-        emergencyRetries?.let { return confirmEmergency(it, heard) }
+        pending?.let { return confirmEmergency(it, heard) }
 
         return when (val command = VoiceParser.parseBest(alternatives)) {
             is VoiceCommand.Stop -> VoiceReply("Đã dừng.")
@@ -79,32 +80,29 @@ class VoiceDialogue(private val env: VoiceEnv) {
             env.open(VoiceScreen.SAFETY)
             return VoiceReply("Chưa có số khẩn cấp. Mình đã mở mục An toàn để bạn nhập số người thân.")
         }
-        emergencyRetries = 0
+        pending = PendingCall(number)
         return VoiceReply(
             "Gọi khẩn cấp tới số ${number.toList().joinToString(" ")}? Nói có để gọi ngay, hoặc nói không để huỷ.",
             listenForAnswer = true,
         )
     }
 
-    private fun confirmEmergency(retries: Int, heard: String): VoiceReply {
+    private fun confirmEmergency(call: PendingCall, heard: String): VoiceReply {
+        cancel()
         if (VoiceParser.parse(heard) == VoiceCommand.Stop) {
-            emergencyRetries = null
             return VoiceReply("Đã huỷ.")
         }
-        return when (VoiceParser.parseConfirmation(heard)) {
-            true -> {
-                emergencyRetries = null
-                VoiceReply(env.startEmergency())
+        return when (VoiceParser.parseConfirmation(heard, forCall = true)) {
+            true -> if (env.emergencyNumber() == call.number) {
+                VoiceReply(env.startEmergency(call.number))
+            } else {
+                VoiceReply("Số khẩn cấp đã thay đổi nên mình đã huỷ. Bạn nói lại “khẩn cấp” để kiểm tra số mới.")
             }
-            false -> {
-                emergencyRetries = null
-                VoiceReply("Đã huỷ, không gọi khẩn cấp.")
-            }
-            null -> if (retries >= MAX_RETRIES) {
-                emergencyRetries = null
+            false -> VoiceReply("Đã huỷ, không gọi khẩn cấp.")
+            null -> if (call.retries >= MAX_RETRIES) {
                 VoiceReply("Mình không nghe rõ câu trả lời nên đã huỷ cuộc gọi khẩn cấp. Cần gọi thì nói lại “khẩn cấp”.")
             } else {
-                emergencyRetries = retries + 1
+                pending = call.copy(retries = call.retries + 1)
                 VoiceReply("Mình chưa nghe rõ. Nói có để gọi khẩn cấp, hoặc nói không để huỷ.", listenForAnswer = true)
             }
         }

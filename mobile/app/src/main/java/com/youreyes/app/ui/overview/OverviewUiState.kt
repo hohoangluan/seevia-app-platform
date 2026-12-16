@@ -47,7 +47,7 @@ data class OverviewUiState(
 
     companion object {
         /** A demo build can name its glasses; a person-made pairing is never overwritten. */
-        fun shouldAutoLinkGlasses(configuredId: String, pairedId: String): Boolean =
+        fun shouldSuggestGlasses(configuredId: String, pairedId: String): Boolean =
             configuredId.isNotBlank() && pairedId.isBlank()
     }
 }

@@ -175,6 +175,18 @@ private fun sendSmsAndAwaitResult(context: Context, phoneNumber: String, text: S
     }
 }
 
+internal fun emergencyRecipient(
+    configured: String,
+    lookup: (String) -> List<ContactLookup.Match>,
+): String? {
+    val direct = EmergencyCall.dialable(configured)
+    if (direct.isNotEmpty()) return direct
+    // The same recipient gets the call and the location. Never pick the first homonym.
+    if (configured.none(Char::isLetter)) return null
+    val match = lookup(configured).singleOrNull() ?: return null
+    return EmergencyCall.dialable(match.phoneNumber).ifEmpty { null }
+}
+
 /**
  * `emergency_call`: text the emergency contact a location link and call them.
  *
@@ -191,15 +203,8 @@ class EmergencyCallHandler : ActionHandler {
         if (configured.isEmpty()) {
             return failure("EMERGENCY_CONTACT_NOT_CONFIGURED", "No emergency contact configured on device")
         }
-        val number = if (ContactLookup.looksLikePhoneNumber(configured)) {
-            configured
-        } else {
-            ContactLookup.findByName(context, configured).firstOrNull()?.phoneNumber
-                ?: return failure(
-                    "EMERGENCY_CONTACT_NOT_CONFIGURED",
-                    "Configured emergency contact '$configured' not found in device contacts",
-                )
-        }
+        val number = emergencyRecipient(configured) { ContactLookup.findByName(context, it) }
+            ?: return failure("EMERGENCY_CONTACT_NOT_CONFIGURED", "Emergency contact not uniquely configured")
         if (!hasPermission(context, Manifest.permission.CALL_PHONE)) {
             return failure("CALL_PERMISSION_DENIED", "CALL_PHONE permission not granted")
         }

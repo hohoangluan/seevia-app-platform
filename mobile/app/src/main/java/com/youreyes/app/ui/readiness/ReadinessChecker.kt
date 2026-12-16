@@ -11,7 +11,7 @@ import android.provider.Settings
 import androidx.core.location.LocationManagerCompat
 import com.youreyes.app.actions.hasNotificationAccess
 import com.youreyes.app.actions.hasPermission
-import com.youreyes.app.core.AppConfig
+import com.youreyes.app.actions.EmergencyCall
 
 /**
  * Reads the same facts `capabilities_get` reports, plus the two the server cannot see:
@@ -34,8 +34,10 @@ object ReadinessChecker {
                 hasPermission(context, Manifest.permission.READ_SMS),
             call = hasPermission(context, Manifest.permission.CALL_PHONE),
             phoneState = hasPermission(context, Manifest.permission.READ_PHONE_STATE),
-            emergencyContactSet = !AppConfig.prefs(context)
-                .getString(AppConfig.KEY_EMERGENCY_CONTACT, null).isNullOrBlank(),
+            answerCalls = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                hasPermission(context, Manifest.permission.ANSWER_PHONE_CALLS),
+            callControlSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P,
+            emergencyContactSet = EmergencyCall.contactReady(EmergencyCall.savedNumber(context)),
             bluetooth = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
                 (hasPermission(context, Manifest.permission.BLUETOOTH_CONNECT) &&
                     hasPermission(context, Manifest.permission.BLUETOOTH_SCAN)),

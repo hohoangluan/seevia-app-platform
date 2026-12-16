@@ -12,7 +12,11 @@ private class FakeEnv(var number: String = "0901234567") : VoiceEnv {
 
     override suspend fun glassesSummary() = "Kính đang hoạt động."
     override fun emergencyNumber() = number
-    override fun startEmergency(): String { emergencyStarted++; return "Đang gọi khẩn cấp." }
+    override fun startEmergency(confirmedNumber: String): String {
+        assertEquals(number, confirmedNumber)
+        emergencyStarted++
+        return "Đang gọi khẩn cấp."
+    }
     override fun open(screen: VoiceScreen) { opened += screen }
 }
 
@@ -47,6 +51,31 @@ class VoiceDialogueTest {
     }
 
     @Test
+    fun negations_and_questions_cannot_confirm_an_emergency_call() {
+        for (heard in listOf(
+            "đừng gọi", "dung goi nua", "khoan gọi", "chưa gọi", "thôi, gọi sau",
+            "gọi cho ai vậy", "có cần gọi không", "tôi có câu hỏi", "mấy giờ rồi", "gửi đi",
+        )) {
+            val env = FakeEnv()
+            val dialogue = VoiceDialogue(env)
+            run(dialogue, "khẩn cấp")
+            run(dialogue, heard)
+            assertEquals(heard, 0, env.emergencyStarted)
+        }
+    }
+
+    @Test
+    fun confirmation_cannot_be_reused_for_another_number() {
+        val env = FakeEnv()
+        val dialogue = VoiceDialogue(env)
+        run(dialogue, "khẩn cấp")
+        env.number = "000"
+        run(dialogue, "có")
+        assertEquals(0, env.emergencyStarted)
+        assertFalse(dialogue.isAwaitingAnswer)
+    }
+
+    @Test
     fun emergency_unclear_then_stop_does_not_call() {
         val env = FakeEnv()
         val dialogue = VoiceDialogue(env)
@@ -55,6 +84,16 @@ class VoiceDialogueTest {
         run(dialogue, "dừng")
         assertEquals(0, env.emergencyStarted)
         assertFalse(dialogue.isAwaitingAnswer)
+    }
+
+    @Test
+    fun answering_an_old_prompt_after_cancellation_does_not_call() {
+        val env = FakeEnv()
+        val dialogue = VoiceDialogue(env)
+        run(dialogue, "khẩn cấp")
+        dialogue.cancel()
+        run(dialogue, "có")
+        assertEquals(0, env.emergencyStarted)
     }
 
     @Test

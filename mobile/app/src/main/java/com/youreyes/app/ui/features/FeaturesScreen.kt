@@ -77,42 +77,42 @@ private fun FeatureTone.color(): Color = when (this) {
 private val glassesFeatures = listOf(
     SmartFeatureItem(
         title = "Điều Hướng Âm Thanh",
-        subtitle = "Hướng dẫn chỉ đường rảnh tay chi tiết từng bước qua hệ thống âm thanh phản hồi trực tiếp trên kính.",
+        subtitle = "Nói điểm đến và kiểm tra lại địa chỉ khi nghe chỉ dẫn. Cần có mạng và vị trí.",
         category = "Di chuyển",
         icon = Icons.Default.LocationOn,
         tone = FeatureTone.ACCENT_STRONG,
     ),
     SmartFeatureItem(
         title = "Phát Nhạc & Thư Giãn",
-        subtitle = "Thưởng thức các bài hát yêu thích, radio và podcast chất lượng cao phát trực tiếp qua kính.",
+        subtitle = "Yêu cầu phát nhạc trên điện thoại đã liên kết. Cần cài ứng dụng nhạc tương thích.",
         category = "Giải trí",
         icon = Icons.Default.PlayArrow,
         tone = FeatureTone.ACCENT,
     ),
     SmartFeatureItem(
         title = "Đọc Chữ & Sách Báo",
-        subtitle = "Quét và đọc thành tiếng tự động văn bản, tài liệu, sách báo, hợp đồng và bảng hiệu giao thông.",
+        subtitle = "Hướng kính vào trang giấy hoặc biển hiệu, giữ yên và nói “Đọc chữ”. Nếu chưa rõ, thử đổi góc.",
         category = "Hỗ trợ đọc",
         icon = Icons.Default.Info,
         tone = FeatureTone.SUCCESS,
     ),
     SmartFeatureItem(
         title = "Mô Tả Cảnh Quan AI",
-        subtitle = "Phân tích không gian thực tế xung quanh, nhận diện vật cản và diễn đạt sinh động bằng lời nói.",
+        subtitle = "Hỏi “Trước mặt tôi có gì?”. Kính có thể bỏ sót vật cản ngoài khung hình hoặc khi ảnh mờ.",
         category = "Thị giác AI",
         icon = Icons.Default.Face,
         tone = FeatureTone.WARNING,
     ),
     SmartFeatureItem(
         title = "Tìm Đồ Vật Thất Lạc",
-        subtitle = "Định vị và thông báo hướng tìm kiếm chính xác các đồ vật cá nhân như chìa khóa, ví tiền, gậy dò.",
+        subtitle = "Nói tên vật cần tìm, rồi quay đầu chậm. Hướng trong ảnh chưa cho biết vật có trong tầm tay.",
         category = "Thị giác AI",
         icon = Icons.Default.Search,
         tone = FeatureTone.DANGER,
     ),
     SmartFeatureItem(
         title = "Trợ Lý Chatbot AI",
-        subtitle = "Trò chuyện, hỏi đáp kiến thức, hỗ trợ lập kế hoạch và giải đáp thắc mắc thông minh 24/7.",
+        subtitle = "Đặt câu hỏi ngắn khi có mạng. Kiểm tra lại thông tin quan trọng trước khi dùng.",
         category = "Trợ lý AI",
         icon = Icons.Default.Star,
         tone = FeatureTone.INK,
@@ -166,7 +166,7 @@ private fun FeaturesBanner() {
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Bạn chỉ cần nói với kính. Kính tự làm, không cần chạm vào điện thoại.",
+                text = "Giữ nút trên kính, nói “Mấy giờ rồi?” rồi thả nút để nghe trả lời.",
                 style = MaterialTheme.typography.bodyMedium.copy(
                     color = mutedColor,
                 ),

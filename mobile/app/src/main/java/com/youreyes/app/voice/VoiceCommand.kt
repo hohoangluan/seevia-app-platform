@@ -81,7 +81,13 @@ object VoiceParser {
             return VoiceCommand.Unknown(heard.trim())
         }
         if (isHelp(joined)) return VoiceCommand.Help
-        if (isEmergencyWords(joined)) return VoiceCommand.Emergency
+        // "Mở SOS" requests the Safety screen. A bare "SOS" still starts confirmation.
+        if ("sos" in words.folded && openPrefixes.any { words.startsWith(it) }) {
+            return VoiceCommand.Open(VoiceScreen.SAFETY)
+        }
+        if (isEmergencyWords(joined)) {
+            return if (words.folded.any { it in noWords }) VoiceCommand.Stop else VoiceCommand.Emergency
+        }
         if (mentionsGlasses(words)) return VoiceCommand.GlassesStatus
         openPrefixes.firstOrNull { words.startsWith(it) }?.let { prefix ->
             return parseOpen(words.drop(prefix.size))
@@ -101,25 +107,24 @@ object VoiceParser {
     }
 
     /** "có" / "không" after a question. null when it is neither (or both). */
-    fun parseConfirmation(heard: String): Boolean? {
-        val words = Words.of(heard)
-        if (words.isEmpty) return null
-        val folded = words.folded
-        val yes = folded.any { it in yesWords } || words.containsPhrase(VoiceText.phrase("dong y")) ||
-            words.containsPhrase(VoiceText.phrase("chac chan")) || words.containsPhrase(VoiceText.phrase("xac nhan"))
-        val no = folded.any { it in noWords } || words.containsPhrase(VoiceText.phrase("thoi khong")) ||
-            words.containsPhrase(VoiceText.phrase("khong can"))
-        return when {
-            yes && !no -> true
-            no && !yes -> false
-            // "có không" is the question, not an answer; "không có" is a no.
-            yes && no -> if (folded.first() == "khong") false else null
-            else -> null
-        }
+    fun parseConfirmation(heard: String, forCall: Boolean = false): Boolean? {
+        val reply = VoiceText.fold(heard).removeSuffix(" a")
+        if (reply == "co khong") return null
+        if (reply.split(' ').any { it in noWords }) return false
+        if (!forCall && reply == "gui di") return true
+        // "Gọi cho ai vậy?" and "mấy giờ rồi" contain words that can also mean yes.
+        // Only an entire affirmative reply may authorise an emergency call.
+        if (reply in yesPhrases || reply in callPhrases) return true
+        if (yesPhrases.any { reply.startsWith("$it ") && reply.removePrefix("$it ") in callPhrases }) return true
+        return null
     }
 
-    private val yesWords = setOf("co", "vang", "u", "ok", "oke", "okay", "duoc", "roi", "goi", "gui", "yes")
-    private val noWords = setOf("khong", "huy", "thoi", "khoi", "sai", "no")
+    private val yesPhrases = setOf(
+        "co", "vang", "u", "ok", "oke", "okay", "duoc", "yes", "dong y", "chac chan", "xac nhan",
+        "da co", "da vang", "toi dong y",
+    )
+    private val callPhrases = setOf("goi", "goi di", "goi ngay", "goi giup toi", "goi giup minh")
+    private val noWords = setOf("khong", "huy", "thoi", "khoi", "sai", "no", "dung", "chua", "khoan")
 
     // ---- internals ----
 

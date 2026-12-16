@@ -124,7 +124,7 @@ fun OverviewScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var confirmEmergency by remember { mutableStateOf(false) }
+    var confirmEmergency by remember { mutableStateOf<String?>(null) }
     var emergencyResult by remember { mutableStateOf("") }
     val greetingName = remember { AppConfig.prefs(context).getString(AppConfig.KEY_DISPLAY_NAME, "").orEmpty().trim() }
 
@@ -161,11 +161,11 @@ fun OverviewScreen(
 
         ActionTile(
             title = "Khẩn cấp",
-            detail = "Gọi người thân ngay, có hỏi lại trước khi gọi",
+            detail = "Xác nhận số người thân trước khi gọi",
             icon = Icons.Default.Warning,
             tone = TileTone.DANGER,
             wide = true,
-            onClick = { confirmEmergency = true },
+            onClick = { confirmEmergency = EmergencyCall.savedNumber(context) },
             description = "Khẩn cấp. Chạm hai lần để mở hộp xác nhận, chưa gọi ngay.",
         )
 
@@ -192,13 +192,18 @@ fun OverviewScreen(
         )
     }
 
-    if (confirmEmergency) {
+    confirmEmergency?.let { shown ->
         EmergencyConfirmDialog(
-            number = EmergencyCall.savedNumber(context),
-            onDismiss = { confirmEmergency = false },
+            number = shown,
+            onDismiss = { confirmEmergency = null },
             onConfirm = {
-                confirmEmergency = false
-                emergencyResult = EmergencyCall.describe(EmergencyCall.start(context))
+                confirmEmergency = null
+                val target = EmergencyCall.confirmedTarget(shown, EmergencyCall.savedNumber(context))
+                emergencyResult = if (target == null) {
+                    "Chưa gọi. Số người thân đã đổi hoặc chưa hợp lệ. Hãy kiểm tra lại ở mục An toàn."
+                } else {
+                    EmergencyCall.describe(EmergencyCall.start(context, target))
+                }
             },
         )
     }

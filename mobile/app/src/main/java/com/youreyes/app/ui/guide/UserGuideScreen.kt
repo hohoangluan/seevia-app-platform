@@ -60,18 +60,20 @@ val guideSections = listOf(
     ),
     GuideSection(
         title = "Liên kết kính",
-        body = "Vào màn hình Kính, nhập số máy in ở gọng kính rồi chọn Liên kết kính. " +
+        body = "Vào mục Kính. Đọc từng chữ số hoặc nhập số máy được cấp. Chọn Kiểm tra số máy. " +
+            "Nếu có số cài sẵn, bạn cũng có thể kiểm tra số đó. Chỉ xác nhận khi đúng kính của bạn. " +
             "Có thể hủy liên kết bất cứ lúc nào bằng nút Hủy liên kết kính hiện tại.",
     ),
     GuideSection(
         title = "Điều khiển bằng giọng nói qua kính",
-        body = "Phát nhạc, điều hướng, gọi điện đều do kính tự kích hoạt khi bạn nói — " +
-            "điện thoại chỉ thực hiện lệnh nhận được, bạn không cần chạm vào màn hình.",
+        body = "Giữ nút trên kính khi nói, rồi thả nút để nghe phản hồi. Thử hỏi “Mấy giờ rồi?”. " +
+            "Khi kính đọc lại lệnh, bấm nút để huỷ nếu nghe sai. Nếu kính hỏi xác nhận, hãy trả lời có hoặc không.",
     ),
     GuideSection(
         title = "An toàn khẩn cấp (SOS)",
-        body = "Vào An toàn, nhập số điện thoại người thân. Chạm nút SOS 3 lần liên tiếp trong 2 giây để gọi khẩn cấp, " +
-            "hoặc chọn Khẩn cấp ở màn hình chính và xác nhận.",
+        body = "Vào An toàn, nhập số người thân và chọn Lưu số khẩn cấp. Nút SOS trên điện thoại chỉ gọi. " +
+            "Chạm 3 lần trong 2 giây hoặc dùng menu hành động TalkBack và chọn Gọi khẩn cấp ngay. " +
+            "Để nghe số trước khi gọi, chọn Khẩn cấp ở Trang chủ và xác nhận.",
     ),
     GuideSection(
         title = "Lịch sử hoạt động",

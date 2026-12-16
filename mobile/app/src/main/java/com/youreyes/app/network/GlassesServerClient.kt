@@ -5,6 +5,13 @@ import java.io.BufferedReader
 import java.net.HttpURLConnection
 import java.net.URL
 
+internal fun requireLinkAcknowledgement(response: JSONObject, expectedId: String): Boolean {
+    val data = response.getJSONObject("data")
+    check(response.opt("status") == "ok" && data.opt("linked") == true &&
+        expectedId.isNotBlank() && data.opt("device_id") == expectedId)
+    return true
+}
+
 /**
  * Talks to **Server Kính** (the glasses server, port 8000 / the Cloudflare
  * tunnel) — a different machine, a different base URL and a different token
@@ -34,22 +41,29 @@ class GlassesServerClient {
      */
     fun deviceStatus(baseUrl: String, token: String, deviceId: String): Result<GlassesStatus> =
         runCatching {
-            val url = "${baseUrl.trimEnd('/')}/device/status?device_id=$deviceId"
-            val body = get(url, token)
-            val data = body.getJSONObject("data")
-            GlassesStatus(
-                deviceId = data.optString("device_id", deviceId),
-                serial = data.optString("serial", ""),
-                known = data.optBoolean("known", false),
-                online = data.optBoolean("online", false),
-                wifiSsid = data.optStringOrNull("wifi_ssid"),
-                firmwareVersion = data.optStringOrNull("fw_version"),
-                latestVersion = data.optStringOrNull("latest_version"),
-                updateAvailable = data.optBoolean("update_available", false),
-                downlinkOpen = data.optBoolean("downlink_open", false),
-                pairedTo = data.optStringOrNull("paired_to"),
-            )
+            require(deviceId.isNotBlank() && token.isNotBlank())
+            val id = java.net.URLEncoder.encode(deviceId, "UTF-8")
+            parseStatus(get("${baseUrl.trimEnd('/')}/device/status?device_id=$id", token), deviceId)
         }
+
+    internal fun parseStatus(body: JSONObject, expectedId: String): GlassesStatus {
+        val data = body.getJSONObject("data")
+        check(body.opt("status") == "ok" && expectedId.isNotBlank() && data.opt("device_id") == expectedId)
+        val serial = expectedId.removePrefix("glasses-")
+        check(data.optStringOrNull("serial")?.let { it == serial } != false)
+        return GlassesStatus(
+            deviceId = expectedId,
+            serial = serial,
+            known = data.get("known") as Boolean,
+            online = data.get("online") as Boolean,
+            wifiSsid = data.optStringOrNull("wifi_ssid"),
+            firmwareVersion = data.optStringOrNull("fw_version"),
+            latestVersion = data.optStringOrNull("latest_version"),
+            updateAvailable = data.opt("update_available") == true,
+            downlinkOpen = data.opt("downlink_open") == true,
+            pairedTo = data.optStringOrNull("paired_to"),
+        )
+    }
 
     /**
      * Push a new Wi-Fi network to the glasses through the SSE downlink.
@@ -166,14 +180,8 @@ class GlassesServerClient {
     private fun HttpURLConnection.readJsonOrThrow(): JSONObject {
         val code = responseCode
         if (code !in 200..299) {
-            val text = errorStream?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
-            // Surface the server's own `detail` string: it carries the one
-            // sentence the user can act on ("dùng hotspot VisionCare-Setup"),
-            // and a bare status code carries none of it.
-            val detail = runCatching { JSONObject(text).optString("detail") }.getOrNull()
-            throw IllegalStateException(
-                if (!detail.isNullOrBlank()) "$detail ($code)" else "HTTP $code: $text"
-            )
+            errorStream?.close()
+            throw HttpStatusException(code, "Glasses request failed ($code)")
         }
         val text = inputStream.bufferedReader().use(BufferedReader::readText)
         return JSONObject(text)
@@ -187,7 +195,7 @@ class GlassesServerClient {
 data class GlassesStatus(
     val deviceId: String,
     val serial: String,
-    /** false = these glasses have never contacted the server. Not the same as [online]. */
+    /** Configured on this server. This does not tell us who owns it or when it last connected. */
     val known: Boolean,
     val online: Boolean,
     /** Which Wi-Fi the glasses are registered on — what the user needs in order to know which network to provide. */

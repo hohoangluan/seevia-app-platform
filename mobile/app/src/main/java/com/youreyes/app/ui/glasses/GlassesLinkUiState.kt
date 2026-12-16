@@ -33,6 +33,9 @@ data class GlassesLinkUiState(
     val status: GlassesStatus? = null,
     val statusError: String = "",
     val isRefreshing: Boolean = false,
+    val isWaiting: Boolean = false,
+    val accessDenied: Boolean = false,
+    val bluetoothDenied: Boolean = false,
 
     // ── Wi-Fi provisioning ────────────────────────────────────────────────
     val wifiSsid: String = "",
@@ -46,55 +49,52 @@ data class GlassesLinkUiState(
     val isPaired: Boolean
         get() = pairedDeviceId.isNotBlank()
 
+    val busy: Boolean
+        get() = isLoading || isRefreshing || isWaiting || isScanning || isUpdatingFirmware
+
+    val hasAccount: Boolean
+        get() = serverUrl.isNotBlank() && bearerToken.isNotBlank() && userId.isNotBlank()
+
+    val statusConfigured: Boolean
+        get() = glassesServerUrl.isNotBlank() && glassesServerToken.isNotBlank()
+
     /** The last [message] reports something that did not work (its wording starts with "Chưa" or "Không"). */
     val isFailureMessage: Boolean
         get() = message.startsWith("Chưa") || message.startsWith("Không nối") || message.startsWith("Không đọc")
 
     val canSubmit: Boolean
-        get() = !isLoading &&
-            serverUrl.isNotBlank() &&
-            bearerToken.isNotBlank() &&
-            userId.isNotBlank() &&
-            glassesDeviceId.isNotBlank()
+        get() = !busy && hasAccount && glassesId(glassesDeviceId).isNotBlank()
+
+    val ownerConflict: Boolean
+        get() = status?.conflictsWith(userId) == true
+
+    val canConfirmLink: Boolean
+        get() = !ownerConflict && !accessDenied && canSubmit && statusConfigured && status?.matches(glassesDeviceId) == true
 
     /** Unlike [canSubmit], unlink doesn't need a glasses serial — it just clears whatever pairing is currently active for [userId]. */
     val canUnlink: Boolean
-        get() = !isLoading &&
-            serverUrl.isNotBlank() &&
-            bearerToken.isNotBlank() &&
-            userId.isNotBlank()
+        get() = !busy && hasAccount
 
     /** The glasses id every Server Kính call is keyed by: whatever is typed, else the remembered pairing. */
     val effectiveDeviceId: String
         get() = glassesDeviceId.ifBlank { pairedDeviceId }
 
     val canRefreshStatus: Boolean
-        get() = !isRefreshing &&
-            glassesServerUrl.isNotBlank() &&
-            glassesServerToken.isNotBlank() &&
-            effectiveDeviceId.isNotBlank()
+        get() = !busy && statusConfigured && glassesId(effectiveDeviceId).isNotBlank()
 
-    /**
-     * Remote Wi-Fi push needs the glasses to be holding the SSE channel. Offering
-     * the button when they are not is worse than hiding it: the request would
-     * 409, and the user would read that as "the app is broken" rather than
-     * "the glasses cannot hear me, use the hotspot".
-     */
-    /**
-     * 🔴 Không còn điều kiện "kính phải đang giữ kênh SSE".
-     *
-     * Điều kiện đó đúng cho đường qua máy chủ, nhưng nó ẩn mất nút ở ĐÚNG ca
-     * người ta cần nó nhất: kính vừa mất mạng, kênh SSE đương nhiên đóng, và
-     * việc phải làm là khai mạng mới qua SoftAP. Giờ ViewModel tự chọn đường
-     * (`sendWifi()`), nên nút chỉ cần biết đã có tên mạng hay chưa.
-     */
+    // A successful status check alone does not prove ownership. Treat a typed
+    // serial as a candidate until the server has acknowledged this link.
+    val targetsSavedGlasses: Boolean
+        get() = !ownerConflict && !accessDenied && hasAccount && isPaired && glassesId(pairedDeviceId).isNotBlank() &&
+            glassesId(pairedDeviceId) == glassesId(effectiveDeviceId)
+
     val canSendWifi: Boolean
-        get() = !isLoading && wifiSsid.isNotBlank()
+        get() = !busy && targetsSavedGlasses && wifiSsid.isNotBlank()
 
     val canUpdateFirmware: Boolean
-        get() = !isUpdatingFirmware &&
-            canRefreshStatus &&
-            status?.updateAvailable == true &&
+        get() = targetsSavedGlasses && canRefreshStatus &&
+            status?.matches(effectiveDeviceId) == true &&
+            status.updateAvailable &&
             status.downlinkOpen
 
     companion object {

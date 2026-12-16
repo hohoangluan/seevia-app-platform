@@ -87,16 +87,17 @@ class DeviceApiClient {
     fun linkGlassesDevice(baseUrl: String, bearerToken: String, payload: GlassesLinkPayload): Result<Boolean> =
         runCatching {
             val body = JSONObject().put("user_id", payload.userId).put("device_id", payload.deviceId)
-            request(baseUrl, "POST", "/api/v1/device/glasses/link", body, bearerToken)
-            true
+            val response = request(baseUrl, "POST", "/api/v1/device/glasses/link", body, bearerToken)
+            requireLinkAcknowledgement(response, payload.deviceId)
         }
 
     /** Returns false when nothing was linked (not an error). */
     fun unlinkGlassesDevice(baseUrl: String, bearerToken: String, userId: String): Result<Boolean> =
         runCatching {
             val body = JSONObject().put("user_id", userId)
-            request(baseUrl, "POST", "/api/v1/device/glasses/unlink", body, bearerToken)
-                .getJSONObject("data").getBoolean("unlinked")
+            val response = request(baseUrl, "POST", "/api/v1/device/glasses/unlink", body, bearerToken)
+            check(response.opt("status") == "ok")
+            response.getJSONObject("data").get("unlinked") as Boolean
         }
 
     fun registerAccount(baseUrl: String, payload: AuthRegisterPayload): Result<AuthRegisterResult> = runCatching {

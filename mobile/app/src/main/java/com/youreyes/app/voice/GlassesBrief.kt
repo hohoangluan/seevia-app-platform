@@ -18,7 +18,7 @@ data class GlassesBrief(val state: State, val wifi: String? = null) {
             State.CHECKING -> "Đang kiểm tra…"
             State.ONLINE -> "Đang hoạt động"
             State.OFFLINE -> "Đang tắt hoặc mất mạng"
-            State.UNKNOWN_SERIAL -> "Chưa thấy kính kết nối"
+            State.UNKNOWN_SERIAL -> "Chưa xác minh được số kính"
             State.UNAVAILABLE -> "Chưa kiểm tra được"
         }
 
@@ -28,7 +28,7 @@ data class GlassesBrief(val state: State, val wifi: String? = null) {
         State.CHECKING -> "Đang kiểm tra kính."
         State.ONLINE -> "Kính đang hoạt động" + (wifi?.let { ", đang dùng Wi-Fi $it" } ?: "") + ". $NO_BATTERY"
         State.OFFLINE -> "Kính đang tắt hoặc mất mạng. Hãy bật kính và kiểm tra Wi-Fi. $NO_BATTERY"
-        State.UNKNOWN_SERIAL -> "Máy chủ chưa thấy kính này kết nối lần nào. Hãy kiểm tra lại số máy in trên gọng kính."
+        State.UNKNOWN_SERIAL -> "Chưa xác minh được số kính này. Nói “mở kính” để kiểm tra lại số máy."
         State.UNAVAILABLE -> "Chưa kiểm tra được tình trạng kính. Kiểm tra mạng điện thoại rồi thử lại."
     }
 

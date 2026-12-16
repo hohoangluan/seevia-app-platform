@@ -33,7 +33,8 @@ class AppVoiceEnv(
 
     override fun emergencyNumber(): String = EmergencyCall.dialable(EmergencyCall.savedNumber(app))
 
-    override fun startEmergency(): String = EmergencyCall.describe(EmergencyCall.start(app))
+    override fun startEmergency(confirmedNumber: String): String =
+        EmergencyCall.describe(EmergencyCall.start(app, confirmedNumber))
 
     override fun open(screen: VoiceScreen) {
         navigate(VoiceRoutes.routeFor(screen))

@@ -1,7 +1,7 @@
 package com.youreyes.app.ui.glasses
 
 import android.app.Application
-import android.content.Context
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.youreyes.app.BuildConfig
@@ -12,7 +12,12 @@ import com.youreyes.app.network.GlassesLinkPayload
 import com.youreyes.app.network.DeviceApiClient
 import com.youreyes.app.network.GlassesBleProvisioner
 import com.youreyes.app.network.GlassesServerClient
+import com.youreyes.app.network.matchesProvisioningTarget
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -58,33 +63,72 @@ class GlassesLinkViewModel(application: Application) : AndroidViewModel(applicat
         glassesServerToken = BuildConfig.GLASSES_SERVER_TOKEN,
     )
 
-    /**
-     * Re-reads `user_id` from SharedPreferences. Call when this screen is re-entered —
-     * see [com.youreyes.app.ui.overview.OverviewViewModel.refreshUserId] for why this
-     * ViewModel's own one-time [loadInitialState] can otherwise miss a login that
-     * happened on a different tab.
-     */
-    fun refreshUserId() {
-        val saved = prefs.getString(AppConfig.KEY_USER_ID, null) ?: return
-        _uiState.update { if (it.userId != saved) it.copy(userId = saved) else it }
+    private var watch: Job? = null
+
+    fun resume() {
+        val saved = loadInitialState()
+        val current = _uiState.value
+        if (current.userId != saved.userId || current.pairedDeviceId != saved.pairedDeviceId ||
+            current.serverUrl != saved.serverUrl || current.bearerToken != saved.bearerToken
+        ) {
+            watch?.cancel()
+            _uiState.value = saved
+        }
+        if (_uiState.value.glassesDeviceId.isBlank() && _uiState.value.canRefreshStatus) {
+            checkStatus(wait = false, recover = true)
+        }
     }
 
-    /**
-     * Auto-uppercase as the user types. Every device_id seen so far reads more
-     * consistently normalized than mixed-case free text.
-     *
-     * The serial printed on the frame is a bare number ("01"); the glasses send
-     * `glasses-01`. [normalizedDeviceId] bridges the two so the user never has
-     * to know that.
-     */
-    fun onGlassesDeviceIdChange(id: String) = _uiState.update { it.copy(glassesDeviceId = id.uppercase()) }
+    // A server default may be another person's glasses. Only look up an explicit,
+    // configured id. Neither a status response nor a scan can create a pairing.
+    fun checkConfigured() {
+        val state = _uiState.value
+        if (state.busy || state.isPaired || !state.statusConfigured) return
+        val id = glassesId(BuildConfig.DEMO_GLASSES_DEVICE_ID)
+        if (id.isBlank()) return
+        _uiState.update { it.copy(isRefreshing = true, message = "", statusError = "") }
+        watch = viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                glassesServer.deviceStatus(state.glassesServerUrl, state.glassesServerToken, id)
+            }
+            val status = result.getOrNull()
+            _uiState.update { current ->
+                when {
+                    status == null -> current.copy(isRefreshing = false, status = null,
+                        statusError = statusFailure(result.exceptionOrNull()))
+                    !status.matches(id) || status.conflictsWith(current.userId) -> current.copy(isRefreshing = false, status = null,
+                        statusError = "Chưa xác minh được số cài sẵn. Hãy nhập số máy được cấp cho bạn.")
+                    else -> current.copy(isRefreshing = false, status = status, accessDenied = false,
+                        glassesDeviceId = id.removePrefix("glasses-"), wifiSsid = "", wifiPassword = "",
+                        visibleNetworks = emptyList(), message = "Hãy đối chiếu số máy trước khi liên kết.")
+                }
+            }
+        }
+    }
+
+    fun onGlassesDeviceIdChange(id: String) = _uiState.update {
+        if (it.busy || it.glassesDeviceId == id) it
+        else it.copy(glassesDeviceId = id, status = null, message = "", statusError = "",
+            wifiPassword = "", wifiSsid = "", visibleNetworks = emptyList())
+    }
+
+    fun onDictation(heard: String?) {
+        if (_uiState.value.busy) return
+        val serial = heard?.let(::dictatedSerial)
+        if (serial == null) {
+            _uiState.update { it.copy(message = "Chưa đổi số máy. Đọc từng chữ số hoặc nhập bằng bàn phím.") }
+            return
+        }
+        onGlassesDeviceIdChange(serial)
+        _uiState.update { it.copy(message = "Nghe được số ${spokenSerial(serial)}. Chưa liên kết.") }
+    }
 
     fun onWifiSsidChange(value: String) = _uiState.update { it.copy(wifiSsid = value) }
     fun onWifiPasswordChange(value: String) = _uiState.update { it.copy(wifiPassword = value) }
 
     fun link() {
         val state = _uiState.value
-        if (!state.canSubmit) return
+        if (!state.canConfirmLink || !sameOwner(state)) return
 
         val normalizedDeviceId = normalizedDeviceId(state.glassesDeviceId)
         _uiState.update { it.copy(isLoading = true, message = "Đang liên kết kính…") }
@@ -98,16 +142,18 @@ class GlassesLinkViewModel(application: Application) : AndroidViewModel(applicat
                 ),
             )
 
-            if (result.isSuccess) {
-                prefs.edit().putString(AppConfig.KEY_PAIRED_GLASSES_ID, normalizedDeviceId).apply()
+            if (!sameOwner(state)) return@launch
+            if (result.getOrNull() == true) {
+                prefs.edit { putString(AppConfig.KEY_PAIRED_GLASSES_ID, normalizedDeviceId) }
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        message = "Đã liên kết kính.",
+                        message = "Đã liên kết kính số ${spokenSerial(normalizedDeviceId)}.",
+                        glassesDeviceId = "",
                         pairedDeviceId = normalizedDeviceId,
                     )
                 }
-                refreshStatus()
+                checkStatus(wait = false, recover = true)
             } else {
                 _uiState.update { it.copy(isLoading = false, message = "Chưa liên kết được. " + UserErrors.describe(result.exceptionOrNull(), UserErrors.Action.GLASSES_LINK)) }
             }
@@ -116,7 +162,7 @@ class GlassesLinkViewModel(application: Application) : AndroidViewModel(applicat
 
     fun unlink() {
         val state = _uiState.value
-        if (!state.canUnlink) return
+        if (!state.canUnlink || !sameOwner(state)) return
 
         _uiState.update { it.copy(isLoading = true, message = "Đang hủy liên kết...") }
         viewModelScope.launch(Dispatchers.IO) {
@@ -126,12 +172,13 @@ class GlassesLinkViewModel(application: Application) : AndroidViewModel(applicat
                 userId = state.userId.trim(),
             )
 
+            if (!sameOwner(state)) return@launch
             if (result.isSuccess) {
                 val unlinked = result.getOrThrow()
                 // Clear the local record either way: even "unlinked: false" (nothing
                 // server-side to clear) means this account is not paired right now,
                 // so a stale local pairedDeviceId would be wrong either way.
-                prefs.edit().remove(AppConfig.KEY_PAIRED_GLASSES_ID).apply()
+                prefs.edit { remove(AppConfig.KEY_PAIRED_GLASSES_ID) }
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -140,8 +187,9 @@ class GlassesLinkViewModel(application: Application) : AndroidViewModel(applicat
                         } else {
                             "Không có kính nào đang liên kết với tài khoản này."
                         },
-                        pairedDeviceId = "",
-                        status = null,
+                        pairedDeviceId = "", glassesDeviceId = "", accessDenied = false,
+                        wifiPassword = "", wifiSsid = "", visibleNetworks = emptyList(),
+                        status = null, statusError = "",
                     )
                 }
             } else {
@@ -150,41 +198,60 @@ class GlassesLinkViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    /** Pull the live picture of the glasses from Server Kính. */
-    fun refreshStatus() {
+    private fun sameOwner(state: GlassesLinkUiState): Boolean =
+        state.userId == prefs.getString(AppConfig.KEY_USER_ID, null)
+
+    fun refreshStatus() = checkStatus(wait = false)
+    fun watchConnection() = checkStatus(wait = true)
+
+    fun stopWaiting() {
+        if (!_uiState.value.isWaiting) return
+        watch?.cancel()
+        _uiState.update { it.copy(isWaiting = false, message = "Đã dừng chờ. Chọn Đọc lại tình trạng để kiểm tra.") }
+    }
+
+    private fun checkStatus(wait: Boolean, recover: Boolean = false) {
         val state = _uiState.value
         if (!state.canRefreshStatus) return
-
-        _uiState.update { it.copy(isRefreshing = true, statusError = "") }
-        viewModelScope.launch(Dispatchers.IO) {
-            val result = glassesServer.deviceStatus(
-                baseUrl = state.glassesServerUrl,
-                token = state.glassesServerToken,
-                deviceId = normalizedDeviceId(state.effectiveDeviceId),
-            )
-            result.fold(
-                onSuccess = { status ->
-                    _uiState.update {
-                        it.copy(
-                            isRefreshing = false,
-                            status = status,
-                            statusError = "",
-                            // Pre-fill the Wi-Fi box with the network the glasses
-                            // are already on: the common case is retyping the same
-                            // name after a password change, not a brand new network.
-                            wifiSsid = it.wifiSsid.ifBlank { status.wifiSsid.orEmpty() },
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    _uiState.update {
-                        it.copy(
-                            isRefreshing = false,
-                            statusError = "Không đọc được tình trạng kính. " + UserErrors.describe(error),
-                        )
-                    }
-                },
-            )
+        val id = glassesId(state.effectiveDeviceId)
+        _uiState.update { it.copy(isRefreshing = !wait, isWaiting = wait, statusError = "") }
+        watch = viewModelScope.launch {
+            suspend fun read() = withContext(Dispatchers.IO) {
+                glassesServer.deviceStatus(state.glassesServerUrl, state.glassesServerToken, id)
+            }
+            val first = if (wait) null else read()
+            val retry = first == null || (recover && state.shouldRecover(first))
+            val result = if (retry) {
+                _uiState.update { it.copy(isRefreshing = false, isWaiting = true, status = first?.getOrNull()) }
+                waitForGlasses(::read, { delay(it) }) { attempt ->
+                    _uiState.update { it.copy(message = "Đang chờ kính kết nối. Lần $attempt trong 3.") }
+                }
+            } else requireNotNull(first)
+            val status = result.getOrNull()
+            _uiState.update { current ->
+                if (glassesId(current.effectiveDeviceId) != id || current.userId != state.userId) current
+                else current.copy(
+                    isRefreshing = false, isWaiting = false, status = status,
+                    message = when {
+                        !retry -> current.message
+                        status?.conflictsWith(current.userId) == true -> ""
+                        status?.known != true -> ""
+                        status.online -> "Kính đã kết nối với máy chủ."
+                        else -> "Chưa thấy kính kết nối. Kiểm tra nguồn và Wi-Fi rồi chọn Đọc lại tình trạng."
+                    },
+                    accessDenied = when {
+                        status != null -> !status.known
+                        result.exceptionOrNull()?.let(UserErrors::statusOf) in listOf(401, 403) -> true
+                        else -> current.accessDenied
+                    },
+                    statusError = if (status == null) statusFailure(result.exceptionOrNull()) else "",
+                    wifiSsid = current.wifiSsid.ifBlank {
+                        if (current.targetsSavedGlasses && status?.conflictsWith(current.userId) == false) {
+                            status.wifiSsid.orEmpty()
+                        } else ""
+                    },
+                )
+            }
         }
     }
 
@@ -194,7 +261,7 @@ class GlassesLinkViewModel(application: Application) : AndroidViewModel(applicat
         // đó là lúc kính mất mạng và người ta cần khai báo mạng mới. Địa chỉ
         // cố định, không còn là ô nhập.
         val host = GlassesLinkUiState.DEFAULT_SETUP_HOST
-        if (_uiState.value.isScanning) return
+        if (_uiState.value.busy) return
 
         _uiState.update { it.copy(isScanning = true, message = "Đang hỏi kính xem có mạng nào...") }
         viewModelScope.launch(Dispatchers.IO) {
@@ -224,9 +291,20 @@ class GlassesLinkViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    fun missingBluetoothPermissions(): List<String> =
+        if (_uiState.value.status?.downlinkOpen == true || _uiState.value.bluetoothDenied) emptyList()
+        else ble.missingPermissions()
+
+    fun bluetoothDenied() {
+        _uiState.update {
+            it.copy(bluetoothDenied = true, message = "Chưa gửi mật khẩu. Bluetooth chưa được phép. " +
+                "Nối điện thoại vào mạng cài đặt của kính rồi chọn Gửi qua mạng cài đặt của kính.")
+        }
+    }
+
     fun sendWifi() {
         val state = _uiState.value
-        if (!state.canSendWifi) return
+        if (!state.canSendWifi || !sameOwner(state)) return
 
         _uiState.update { it.copy(isLoading = true, message = "Đang gửi cấu hình mạng...") }
         viewModelScope.launch(Dispatchers.IO) {
@@ -264,7 +342,7 @@ class GlassesLinkViewModel(application: Application) : AndroidViewModel(applicat
             // máy không có BLE, hoặc người dùng từ chối quyền — và bỏ nó là lặp
             // lại đúng lỗi cũ: một đường cứu hộ có trong tài liệu mà không có
             // trong mã.
-            val viaServer = state.status?.downlinkOpen == true
+            val viaServer = state.status?.matches(state.effectiveDeviceId) == true && state.status.downlinkOpen
             val result = if (viaServer) {
                 glassesServer.setWifi(
                     baseUrl = state.glassesServerUrl,
@@ -274,7 +352,7 @@ class GlassesLinkViewModel(application: Application) : AndroidViewModel(applicat
                     password = state.wifiPassword,
                 )
             } else {
-                sendWifiOffline(state.wifiSsid.trim(), state.wifiPassword)
+                sendWifiOffline(glassesId(state.pairedDeviceId), state.wifiSsid.trim(), state.wifiPassword)
             }
 
             result.fold(
@@ -286,13 +364,14 @@ class GlassesLinkViewModel(application: Application) : AndroidViewModel(applicat
                             // glasses go silent for ~20 s while they reboot onto
                             // the new network, and silence with no warning reads
                             // exactly like a device that has just died.
-                            message = "Đã gửi. Kính sẽ khởi động lại và vào mạng " +
-                                "\"${state.wifiSsid.trim()}\" sau khoảng 20 giây.",
+                            message = "Đã gửi cấu hình. Chưa xác nhận kính đã vào mạng.",
+                            status = null,
                             // Never keep the password in memory longer than the
                             // request that needed it.
                             wifiPassword = "",
                         )
                     }
+                    if (state.isPaired) watchConnection()
                 },
                 onFailure = { error ->
                     _uiState.update {
@@ -310,10 +389,21 @@ class GlassesLinkViewModel(application: Application) : AndroidViewModel(applicat
      * cố ý nói NGƯỜI DÙNG PHẢI LÀM GÌ, không mô tả lỗi kỹ thuật — màn hình này
      * được đọc lên bằng TalkBack.
      */
-    private suspend fun sendWifiOffline(ssid: String, password: String): Result<Unit> {
-        _uiState.update { it.copy(message = "Đang tìm kính qua Bluetooth...") }
-
-        return when (val r = ble.provision(ssid, password)) {
+    private suspend fun sendWifiOffline(id: String, ssid: String, password: String): Result<Unit> {
+        val result = try {
+            if (_uiState.value.bluetoothDenied && ble.missingPermissions().isNotEmpty()) {
+                GlassesBleProvisioner.Result.MissingPermissions(ble.missingPermissions())
+            } else {
+                _uiState.update { it.copy(bluetoothDenied = false,
+                    message = "Đang tìm kính số ${spokenSerial(id)} qua Bluetooth, tối đa 40 giây.") }
+                ble.provision(id, ssid, password)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return Result.failure(UserFacingException("Chưa xác nhận được qua Bluetooth. Kiểm tra kính trước khi thử lại."))
+        }
+        return when (val r = result) {
             is GlassesBleProvisioner.Result.Saved -> Result.success(Unit)
 
             // 🔴 Ba ca dưới đây đều RƠI VỀ SoftAP chứ không báo lỗi. Người dùng
@@ -324,9 +414,15 @@ class GlassesLinkViewModel(application: Application) : AndroidViewModel(applicat
                 _uiState.update {
                     it.copy(message = "Không thấy kính qua Bluetooth — thử qua mạng cài đặt...")
                 }
-                glassesServer.localSetWifi(
-                    GlassesLinkUiState.DEFAULT_SETUP_HOST, ssid, password
-                )
+                val host = GlassesLinkUiState.DEFAULT_SETUP_HOST
+                val local = glassesServer.localStatus(host).getOrNull()
+                if (!matchesProvisioningTarget(id, local?.deviceId)) {
+                    val hint = if (r is GlassesBleProvisioner.Result.MissingPermissions) {
+                        "Kiểm tra quyền Bluetooth hoặc nối điện thoại vào Wi-Fi cài đặt của kính."
+                    } else "Nối điện thoại vào Wi-Fi cài đặt của đúng kính rồi thử lại."
+                    return Result.failure(UserFacingException("Chưa nhận đúng số kính. Chưa gửi mật khẩu. $hint"))
+                }
+                glassesServer.localSetWifi(host, ssid, password)
             }
 
             // Ca này thì KHÔNG rơi về: BLE đã nối được và đã ghi, nên kính rất
@@ -339,7 +435,7 @@ class GlassesLinkViewModel(application: Application) : AndroidViewModel(applicat
 
     fun updateFirmware() {
         val state = _uiState.value
-        if (!state.canUpdateFirmware) return
+        if (!state.canUpdateFirmware || !sameOwner(state)) return
 
         _uiState.update { it.copy(isUpdatingFirmware = true, message = "Đang báo kính cập nhật...") }
         viewModelScope.launch(Dispatchers.IO) {
@@ -370,27 +466,6 @@ class GlassesLinkViewModel(application: Application) : AndroidViewModel(applicat
         /** Server Kính's public address (Cloudflare tunnel), see `app_config.h`. */
         const val DEFAULT_GLASSES_SERVER_URL = "https://api.visioncare-host.uk"
 
-        /** Fixed by the firmware: `device_id` is `"glasses-" + serial`. */
-        private const val DEVICE_ID_PREFIX = "glasses-"
-
-        /**
-         * Turn whatever the user typed into the `device_id` the glasses actually send.
-         *
-         * The serial laser-etched on the frame is a bare number ("01"), but the
-         * glasses identify themselves as `glasses-01` on every request — that prefix
-         * is fixed in `src/net/device_identity.h`. Making the user type the prefix
-         * would be making them memorize an implementation detail; leaving it off
-         * would key every server call to a device that does not exist.
-         */
-        fun normalizedDeviceId(raw: String): String {
-            // Lowercased on purpose, even though the text field uppercases as the
-            // user types: the firmware builds this string itself as
-            // `"glasses-" + serial` and never uppercases it. Sending "GLASSES-01"
-            // would key the request to a device the server has never seen, and the
-            // failure would look like "the glasses are offline".
-            val trimmed = raw.trim().trimStart('#').lowercase()
-            if (trimmed.isEmpty()) return trimmed
-            return if (trimmed.startsWith(DEVICE_ID_PREFIX)) trimmed else DEVICE_ID_PREFIX + trimmed
-        }
+        fun normalizedDeviceId(raw: String): String = glassesId(raw)
     }
 }
