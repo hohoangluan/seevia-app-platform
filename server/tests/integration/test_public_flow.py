@@ -6,6 +6,7 @@ pushes the command -> phone reports -> client reads the terminal status.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -14,10 +15,13 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, text, update
 
+from app.actions import ACTION_ROUTES, ActionRoute
 from app.adapters.device_events import DeviceEventAdapter
 from app.application import create_app
 from app.database import get_db_session
+from app.models.device import Device
 from app.models.enums import DeliveryState, RequestState
+from app.models.glasses_device import GlassesDevice
 from app.models.operation import Operation
 from app.workers.delivery import DeliveryWorker
 from app.workers.timeout import TimeoutWorker
@@ -502,3 +506,99 @@ async def test_report_for_retired_action_is_rejected(api: AsyncClient, action: s
     )
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+async def test_report_before_delivery_cannot_complete_an_operation(
+    api: AsyncClient, flow_settings: Settings, postgres_session_factory: AsyncSessionFactory
+) -> None:
+    """Only the phone actually assigned by the delivery worker can complete the request."""
+    request_id = str(uuid4())
+    body = {"device_id": GLASSES_ID, "request_id": request_id, "name": "Mẹ"}
+    assert (await api.post("/api/v1/service/contact/call", json=body, headers=PUBLIC)).is_success
+    early = await api.post("/api/v1/device/report", json=_report(request_id), headers=DEVICE)
+    assert early.status_code == 404
+    assert early.json()["error"]["code"] == "REQUEST_NOT_FOUND"
+    assert (await _status(api, request_id))["request_state"] == "processing"
+    assert await DeliveryWorker(postgres_session_factory, flow_settings).run_once() == 1
+    valid = await api.post("/api/v1/device/report", json=_report(request_id), headers=DEVICE)
+    assert valid.status_code == 200
+    assert (await _status(api, request_id))["request_state"] == "succeeded"
+
+
+@pytest.mark.parametrize("entity", ["phone", "glasses"])
+@pytest.mark.parametrize("same_owner", [False, True])
+async def test_concurrent_registration_has_one_active_device(
+    api: AsyncClient,
+    postgres_session_factory: AsyncSessionFactory,
+    entity: str,
+    *,
+    same_owner: bool,
+) -> None:
+    """Simultaneous first enrollments serialize by owner and by device ID."""
+    endpoint = "/api/v1/device/register" if entity == "phone" else "/api/v1/device/glasses/link"
+
+    async def register(index: int) -> int:
+        body = {
+            "user_id": "new-owner" if same_owner else f"new-owner-{index}",
+            "device_id": f"new-device-{index}" if same_owner else "new-device",
+        }
+        if entity == "phone":
+            body.update(platform="android", push_token="test-only")
+        response = await api.post(endpoint, json=body, headers=DEVICE)
+        return response.status_code
+
+    async with asyncio.timeout(15):
+        statuses = await asyncio.gather(register(1), register(2))
+    assert sorted(statuses) == ([200, 200] if same_owner else [200, 409])
+    model = Device if entity == "phone" else GlassesDevice
+    async with postgres_session_factory() as session:
+        active = await session.scalars(
+            select(model.device_id).where(
+                model.status == "active", model.user_id.like("new-owner%")
+            )
+        )
+        assert len(active.all()) == 1
+
+
+@pytest.mark.parametrize("route", ACTION_ROUTES, ids=lambda route: route.action.value)
+async def test_all_action_routes_reach_only_the_assigned_phone(
+    api: AsyncClient,
+    flow_settings: Settings,
+    postgres_session_factory: AsyncSessionFactory,
+    route: ActionRoute,
+) -> None:
+    """Each route accepts once, delivers once and publishes only the assigned phone's report."""
+    args: dict[str, dict[str, object]] = {
+        "music_play": {"song": "Test", "spotify_uri": "spotify:search:Test"},
+        "music_volume": {"level": 50},
+        "navigation_start": {"destination": {"address": "Bưu điện"}},
+        "navigation_stop": {"navigation_id": "demo"},
+        "contact_call": {"name": "Mẹ"},
+        "contact_sms": {"name": "Mẹ", "text": "Test"},
+    }
+    action = route.action.value
+    request_id = str(uuid4())
+    body = {"device_id": GLASSES_ID, "request_id": request_id, **args.get(action, {})}
+    for _ in range(2):
+        response = await api.post(route.path, json=body, headers=PUBLIC)
+        assert response.status_code == 202
+        assert response.json()["data"]["operation"] == action
+    worker = DeliveryWorker(postgres_session_factory, flow_settings)
+    assert await worker.run_once() == 1
+    assert await worker.run_once() == 0
+    sent = await _row(postgres_session_factory, request_id)
+    assert sent.action is route.action
+    assert sent.device_id == PHONE_ID
+    assert sent.delivery_state is DeliveryState.SENT
+    assert sent.params == args.get(action, {})
+    error = {"code": "UNSUPPORTED_ACTION", "message": "Unsupported by test phone", "details": {}}
+    report = _report(request_id, action=action, execution_state="failed", result=None, error=error)
+    wrong = await api.post(
+        "/api/v1/device/report", json={**report, "device_id": "other"}, headers=DEVICE
+    )
+    assert wrong.status_code == 404
+    assert (await _status(api, request_id))["request_state"] == "processing"
+    assert (await api.post("/api/v1/device/report", json=report, headers=DEVICE)).status_code == 200
+    final = await _status(api, request_id)
+    assert final["request_state"] == "failed"
+    assert final["error"] == error

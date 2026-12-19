@@ -152,7 +152,6 @@ class PhoneSim:
         self._stream = STREAM_MAX * 6 // 10  # chỉ số âm lượng STREAM_MUSIC của máy giả (0..15)
         self._playing = False
         self._seen: set[str] = set()
-        self._counter = 0
         self._contacts_lock = asyncio.Lock()
         self._contacts_hash: str | None = None
 
@@ -338,6 +337,31 @@ class PhoneSim:
             return {"address": address, "lat": None, "lng": None}
         return {"address": address, "lat": GEO_LAT, "lng": GEO_LNG}
 
+    def _start_walking(self, params: dict[str, Any]) -> tuple[bool, dict[str, Any]]:
+        """Mirror the self-hosted Android handshake. No GPS data is generated here."""
+        destination = params.get("destination")
+        if not isinstance(destination, dict):
+            return self._err("INVALID_DESTINATION", "Missing destination")
+        navigation_id = str(params.get("navigation_id") or "")
+        try:
+            canonical = str(uuid.UUID(navigation_id))
+        except ValueError:
+            canonical = None
+        if navigation_id != canonical:
+            return self._err("NAVIGATION_START_FAILED", "Invalid navigation ID")
+        if not (self.sc.get("capabilities") or {}).get("fine_location", True):
+            return self._err("LOCATION_PERMISSION_DENIED", "Precise location is required")
+        issued_at = params.get("navigation_issued_at_ms")
+        if type(issued_at) is not int or issued_at <= 0:
+            return self._err("CURRENT_LOCATION_UNAVAILABLE", "Could not start foreground GPS")
+        self._navs[navigation_id] = "navigating"
+        return True, {
+            "navigation_id": navigation_id,
+            "navigation_state": "navigating",
+            "travel_mode": "walking",
+            "destination": {key: destination.get(key) for key in ("address", "lat", "lng")},
+        }
+
     def _set_stream(self, level: int) -> None:
         """AudioManager.setStreamVolume(STREAM_MUSIC, level*max/100) (MusicActions.kt)."""
         self._stream = (level * STREAM_MAX + 50) // 100
@@ -432,6 +456,8 @@ class PhoneSim:
                 "max_step": STREAM_MAX,
             }
         if action == "navigation_start":  # NavigationActions.kt NavigationStartHandler
+            if p.get("provider") == "self":
+                return self._start_walking(p)
             place = self._resolve_place(p.get("destination"))
             if place is None:
                 return self._err("INVALID_DESTINATION", "destination needs an address or lat/lng")

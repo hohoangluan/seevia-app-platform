@@ -102,9 +102,9 @@ class ActionRegistryTest {
 
     @Test
     fun `phone numbers are masked to their last three digits`() {
-        assertEquals("***768", ContactLookup.maskPhoneNumber("+84 797 173 768"))
+        assertEquals("***768", ContactLookup.maskPhoneNumber("+84 905 550 768"))
         assertEquals("***", ContactLookup.maskPhoneNumber("12"))
-        assertTrue(ContactLookup.looksLikePhoneNumber("+84 (797) 173-768"))
+        assertTrue(ContactLookup.looksLikePhoneNumber("+84 (905) 550-768"))
         assertFalse(ContactLookup.looksLikePhoneNumber("Mẹ"))
     }
 }

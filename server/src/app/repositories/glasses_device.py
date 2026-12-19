@@ -17,6 +17,7 @@ from sqlalchemy import select, update
 
 from app.models.enums import GlassesLinkStatus
 from app.models.glasses_device import GlassesDevice
+from app.repositories.pairing import lock_pairing
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import CursorResult
@@ -70,8 +71,12 @@ class GlassesDeviceRepository:
         Does not commit; the caller owns the transaction boundary for this
         use case.
         """
+        await lock_pairing(self._session, kind="glasses", user_id=user_id, device_id=device_id)
         result = await self._session.execute(
-            select(GlassesDevice).where(GlassesDevice.device_id == device_id).with_for_update()
+            select(GlassesDevice)
+            .where(GlassesDevice.device_id == device_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
         existing = result.scalar_one_or_none()
 
@@ -87,6 +92,7 @@ class GlassesDeviceRepository:
         now = datetime.now(UTC)
 
         if existing.user_id == user_id:
+            await self._deactivate_active_pairings_for_user(user_id, except_id=existing.device_id)
             existing.status = GlassesLinkStatus.ACTIVE
             existing.linked_at = now
             existing.updated_at = now
@@ -123,27 +129,24 @@ class GlassesDeviceRepository:
         await self._session.flush()
         return GlassesLinked(device=new_device)
 
-    async def _deactivate_active_pairings_for_user(self, user_id: str) -> None:
-        await self._session.execute(
-            update(GlassesDevice)
-            .where(
-                GlassesDevice.user_id == user_id,
-                GlassesDevice.status == GlassesLinkStatus.ACTIVE,
-            )
-            .values(status=GlassesLinkStatus.INACTIVE, updated_at=datetime.now(UTC))
+    async def _deactivate_active_pairings_for_user(
+        self, user_id: str, *, except_id: str | None = None
+    ) -> bool:
+        statement = update(GlassesDevice).where(
+            GlassesDevice.user_id == user_id,
+            GlassesDevice.status == GlassesLinkStatus.ACTIVE,
         )
+        if except_id is not None:
+            statement = statement.where(GlassesDevice.device_id != except_id)
+        result = await self._session.execute(
+            statement.values(status=GlassesLinkStatus.INACTIVE, updated_at=datetime.now(UTC))
+        )
+        return cast("CursorResult[Any]", result).rowcount > 0
 
     async def unlink(self, *, user_id: str) -> bool:
         """Deactivate `user_id`'s active pairing, if any. Returns whether a row changed."""
-        result = await self._session.execute(
-            update(GlassesDevice)
-            .where(
-                GlassesDevice.user_id == user_id,
-                GlassesDevice.status == GlassesLinkStatus.ACTIVE,
-            )
-            .values(status=GlassesLinkStatus.INACTIVE, updated_at=datetime.now(UTC))
-        )
-        return cast("CursorResult[Any]", result).rowcount > 0
+        await lock_pairing(self._session, kind="glasses", user_id=user_id)
+        return await self._deactivate_active_pairings_for_user(user_id)
 
     async def get_active_user_id(self, device_id: str) -> str | None:
         """Return the `user_id` actively paired to `device_id`, or `None`."""

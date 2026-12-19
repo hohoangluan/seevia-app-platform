@@ -88,6 +88,16 @@ Integration test tự migrate database (tên phải chứa `test`). Test không 
 `tests/integration/test_public_flow.py` chạy trọn luồng accept → deliver → report → status, cùng các
 trường hợp trùng request, xung đột 409, report sai thiết bị và timeout.
 
+### Kiểm tra 13 lệnh bằng điện thoại giả lập
+
+Sau khi đặt `TEST_DATABASE_URL` trỏ tới PostgreSQL thử nghiệm **riêng và có thể xoá dữ liệu**,
+chạy `uv run pytest tests/integration/test_phone_sim_flow.py tests/integration/test_delivery_lifecycle.py`.
+Bài kiểm tra đi từ Public API qua hàng đợi, webhook nội bộ và `phone_sim`, rồi so sánh báo cáo
+trên Status API với callback. Các ca lỗi kiểm tra đổi điện thoại giữa lúc giao lệnh, token hết
+hiệu lực và lịch gửi lại. Toàn bộ cuộc gọi, SMS, SOS và callback trong các bài này đều giả lập.
+Với `provider=self`, trình giả lập kiểm tra quyền vị trí và trả đúng mã phiên. Việc theo dõi vị trí
+liên tục vẫn cần kiểm thử riêng trên thiết bị.
+
 ### E2E với điện thoại thật / emulator
 
 1. Chạy server với `DELIVERY_TRANSPORT=fcm` và đăng ký điện thoại trong app (Hồ sơ → chạm "phiên bản"

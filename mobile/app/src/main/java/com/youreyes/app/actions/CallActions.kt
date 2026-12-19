@@ -85,7 +85,7 @@ object ContactLookup {
     }
 }
 
-/** Telecom and SmsManager want "+84797173768", not the "+84 797 173 768" people save. */
+/** Telecom and SmsManager want "+84905550768", not the "+84 905 550 768" people save. */
 private fun dialable(phoneNumber: String): String = PhoneNumberUtils.stripSeparators(phoneNumber)
 
 private fun callInProgress(audioManager: AudioManager): Boolean =

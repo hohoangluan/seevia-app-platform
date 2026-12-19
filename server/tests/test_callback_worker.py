@@ -85,3 +85,10 @@ async def test_callback_adapter_unconfigured_url_dead_letter() -> None:
     )
     outcome = await adapter.send_callback(op)
     assert outcome.status is CallbackOutcomeStatus.DEAD_LETTER
+
+
+def test_callback_requires_explicitly_allowed_host() -> None:
+    """A missing host list must never enable a callback target."""
+    with pytest.raises(SsfValidationError):
+        validate_callback_url("https://example.com/path", [])
+    validate_callback_url("http://127.0.0.1/path", ["127.0.0.1"])

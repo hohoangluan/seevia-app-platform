@@ -77,13 +77,23 @@ class DeliveryWorker:
         """Deliver command message and persist outcome."""
         now = datetime.now(UTC)
 
-        async with self._session_factory() as session:
-            device_repo = DeviceRepository(session)
-            device = await device_repo.get_latest_active_device(op.user_id)
-            push_token = device.push_token_ciphertext if device else ""
-
-        if device is None:
+        locked_until = op.delivery_locked_until
+        if locked_until is None or locked_until <= now or op.expires_at <= now:
             return
+        async with self._session_factory() as session:
+            repo = OperationRepository(session)
+            device = await repo.get_delivery_target(
+                request_id=op.request_id, lease_until=locked_until, now=now
+            )
+            if device is None:
+                # A phone changed after claim. Re-resolve on the next poll.
+                # The lease fence ignores stale claims and terminal operations.
+                await repo.record_delivery_transient_failure(
+                    request_id=op.request_id, lease_until=locked_until, next_delivery_at=now
+                )
+                await session.commit()
+                return
+            push_token = device.push_token_ciphertext
 
         outcome = await self._adapter.send_command(
             device=device,
@@ -93,7 +103,6 @@ class DeliveryWorker:
 
         async with self._session_factory() as session:
             repo = OperationRepository(session)
-            locked_until = op.delivery_locked_until or now
 
             if outcome.status is DeliveryOutcomeStatus.SENT:
                 await repo.record_delivery_sent(
@@ -101,19 +110,18 @@ class DeliveryWorker:
                     lease_until=locked_until,
                 )
             elif outcome.status is DeliveryOutcomeStatus.TRANSIENT_FAILURE:
-                attempt_idx = min(op.delivery_attempts, len(_RETRY_BACKOFF) - 1)
+                attempt_idx = min(op.delivery_attempts - 1, len(_RETRY_BACKOFF) - 1)
                 retry_delay = _RETRY_BACKOFF[attempt_idx]
-                next_delivery_at = now + retry_delay
+                next_delivery_at = datetime.now(UTC) + retry_delay
                 await repo.record_delivery_transient_failure(
                     request_id=op.request_id,
                     lease_until=locked_until,
                     next_delivery_at=next_delivery_at,
                 )
             else:  # PERMANENT_FAILURE
-                reason = outcome.error_reason or "Permanent delivery failure"
                 error_payload: dict[str, object] = {
                     "code": "DELIVERY_FAILED",
-                    "message": reason,
+                    "message": "Permanent delivery failure",
                     "details": {},
                 }
                 if await repo.record_delivery_permanent_failure(
@@ -121,6 +129,10 @@ class DeliveryWorker:
                     lease_until=locked_until,
                     error=error_payload,
                 ):
+                    if outcome.invalid_token:
+                        await DeviceRepository(session).deactivate_invalid_token(
+                            device_id=device.device_id, fingerprint=device.push_token_fingerprint
+                        )
                     await AbUsageRecorder(session, self._settings).sim_sos(
                         op, state="failed", error_code="DELIVERY_FAILED"
                     )

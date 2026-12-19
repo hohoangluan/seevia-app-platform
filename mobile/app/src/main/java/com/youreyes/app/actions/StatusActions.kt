@@ -18,7 +18,10 @@ class LocationGetHandler : ActionHandler {
             return failure("LOCATION_PERMISSION_DENIED", "Location permission not granted")
         }
         val location = currentLocation(context)
-            ?: return failure("CURRENT_LOCATION_UNAVAILABLE", "No location fix available on this device")
+        if (location == null && !isLocationSwitchedOn(context)) {
+            return failure("LOCATION_DISABLED", "Location is switched off on this device")
+        }
+        if (location == null) return failure("CURRENT_LOCATION_UNAVAILABLE", "No location fix available on this device")
         return success(
             "lat" to location.latitude,
             "lng" to location.longitude,

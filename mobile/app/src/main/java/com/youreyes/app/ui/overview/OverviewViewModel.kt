@@ -92,6 +92,7 @@ class OverviewViewModel(application: Application) : AndroidViewModel(application
         EmergencyCall.saveContact(v) { number ->
             prefs.edit().putString(AppConfig.KEY_EMERGENCY_CONTACT, number).apply()
             _uiState.update { it.copy(emergencyContact = number) }
+            ContactsSync.enqueue(getApplication<Application>()) // the glasses say this person's name
         }
     }
 

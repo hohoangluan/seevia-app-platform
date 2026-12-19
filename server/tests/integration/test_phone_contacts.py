@@ -55,7 +55,10 @@ async def test_phone_contacts_roundtrip(db_session: AsyncSession, test_database_
                 )
             ).status_code == 200
 
-        entries = [{"name": "em iu", "number_tails": ["***123"]}]
+        entries = [
+            {"name": "em iu", "number_tails": ["***123"], "emergency": True},
+            {"name": "Nam", "number_tails": ["***456"]},
+        ]
         digest = "a" * 64
         body = {"user_id": "s8-a", "device_id": "phone-a", "contacts": entries, "hash": digest}
         assert (await client.put(PUT, json=body)).status_code == 401
@@ -72,7 +75,10 @@ async def test_phone_contacts_roundtrip(db_session: AsyncSession, test_database_
         params = {"glasses_device_id": "glasses-a"}
         assert (await client.get(GET, params=params, headers=DEVICE)).status_code == 401
         received = (await client.get(GET, params=params, headers=PUBLIC)).json()["data"]
-        assert received["contacts"] == entries
+        assert received["contacts"] == [
+            entries[0],
+            {"name": "Nam", "number_tails": ["***456"], "emergency": False},
+        ]
         assert received["hash"] == body["hash"]
         assert received["synced_at"]
         sync = await client.post(GET + "/sync", params=params, headers=PUBLIC)

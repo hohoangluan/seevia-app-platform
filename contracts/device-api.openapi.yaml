@@ -224,13 +224,8 @@ components:
         app:
           anyOf:
           - type: string
-            enum:
-            - Zalo
-            - Messenger
-            - Telegram
-            - WhatsApp
-            - Viber
-            - Grab
+            maxLength: 60
+            minLength: 1
           - type: 'null'
           title: App
         sender:
@@ -632,6 +627,11 @@ components:
           type: array
           maxItems: 100
           title: Number Tails
+        emergency:
+          type: boolean
+          title: Emergency
+          description: The person the app calls for an emergency; sent only when true.
+          default: false
       additionalProperties: false
       type: object
       required:

@@ -76,7 +76,9 @@ class CallbackWorker:
     async def _process_claimed_callback(self, op: Operation) -> None:
         """Send HTTP callback and persist outcome."""
         now = datetime.now(UTC)
-        locked_until = op.callback_locked_until or now
+        locked_until = op.callback_locked_until
+        if locked_until is None or locked_until <= now:
+            return
 
         outcome = await self._adapter.send_callback(op)
 
@@ -88,10 +90,12 @@ class CallbackWorker:
                     request_id=op.request_id,
                     lease_until=locked_until,
                 )
-            elif outcome.status is CallbackOutcomeStatus.RETRY:
-                attempt_idx = min(op.callback_attempts, len(_CALLBACK_BACKOFF) - 1)
-                retry_delay = _CALLBACK_BACKOFF[attempt_idx]
-                next_callback_at = now + retry_delay
+            elif outcome.status is CallbackOutcomeStatus.RETRY and op.callback_attempts <= len(
+                _CALLBACK_BACKOFF
+            ):
+                # Claiming increments the counter before the first attempt.
+                retry_delay = _CALLBACK_BACKOFF[op.callback_attempts - 1]
+                next_callback_at = datetime.now(UTC) + retry_delay
                 await repo.record_callback_retry(
                     request_id=op.request_id,
                     lease_until=locked_until,

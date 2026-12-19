@@ -22,7 +22,7 @@ _INVALID_TAIL = "number_tail must contain exactly 3 or 4 digits"
 _PHONE_LIKE_NAME = "caller name must not contain a phone number"
 _CALLER_REQUIRED = "call_incoming requires caller"
 _CALLER_FORBIDDEN = "Only call_incoming may include caller"
-_SMS_METADATA_REQUIRED = "sms_received requires sender and number_tail only"
+_SMS_METADATA_REQUIRED = "sms_received requires sender and allows number_tail only"
 _APP_METADATA_REQUIRED = "App notifications require app and sender only"
 _MESSAGE_METADATA_FORBIDDEN = "SIM call events must not include message metadata"
 
@@ -156,7 +156,7 @@ class DeviceEventRequest(BaseModel):
         if self.sender is not None and len(re.sub(r"\D", "", self.sender)) >= _PHONE_LIKE_DIGITS:
             raise ValueError(_PHONE_LIKE_NAME)
         if self.type == "sms_received":
-            if self.sender is None or self.number_tail is None or self.app is not None:
+            if self.sender is None or self.app is not None:
                 raise ValueError(_SMS_METADATA_REQUIRED)
         elif self.type in {"app_message_received", "app_call_incoming"}:
             if self.app is None or self.sender is None or self.number_tail is not None:

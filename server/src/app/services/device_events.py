@@ -62,7 +62,9 @@ class DeviceEventService:
                 }
             payload["caller"] = caller
         elif event.type == "sms_received":
-            payload.update(sender=event.sender, number_tail=event.number_tail)
+            payload["sender"] = event.sender
+            if event.number_tail is not None:  # strangers and brand senders carry no separate tail
+                payload["number_tail"] = event.number_tail
         elif event.type in {"app_message_received", "app_call_incoming"}:
             payload.update(app=event.app, sender=event.sender)
 

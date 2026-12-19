@@ -25,6 +25,22 @@ class ContactSnapshotTest {
     }
 
     @Test
+    fun emergencyNumberMarksItsOwnerWithoutLeakingTheNumber() {
+        val rows = listOf("Mẹ" to "+84 905 550 768", "Nam" to "0901234567", "Má" to "0905550768")
+        val plain = ContactSnapshot.from(rows)
+        assertTrue(plain.contacts.none { it.emergency })
+        assertFalse(plain.toJson().toString().contains("emergency"))
+        for (saved in listOf("0905550768", "+84905550768", "0084 905 550 768")) {
+            val book = ContactSnapshot.from(rows, saved)
+            assertEquals(listOf("Má"), book.contacts.filter { it.emergency }.map { it.name })
+            assertNotEquals(plain.hash, book.hash)
+            assertFalse(book.toJson().toString().contains("905550"))
+        }
+        assertTrue(ContactSnapshot.from(rows, "0999999768").contacts.none { it.emergency })
+        assertNotEquals(ContactSnapshot.from(rows, "0905550768").hash, ContactSnapshot.from(rows, "0901234567").hash)
+    }
+
+    @Test
     fun sameAcknowledgedHashSkipsUploadAndMissingServerSnapshotCanBeRepaired() {
         val book = ContactSnapshot.from(listOf("Mẹ" to "0901234567"))
         assertTrue(book.needsUpload(null))

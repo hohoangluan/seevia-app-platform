@@ -90,14 +90,18 @@ class DeviceService:
         for the same action. An exact replay is accepted without changes; a
         different outcome for an already-terminal operation is a conflict.
         """
-        operation = await self._session.get(Operation, body.request_id)
+        # Hold the assignment stable until the report is applied, including
+        # when a timed-out delivery lease is concurrently reclaimed.
+        operation = await self._session.get(
+            Operation, body.request_id, with_for_update=True, populate_existing=True
+        )
         if operation is None:
             message = "Operation not found"
             raise RequestNotFoundError(message)
         if (
             operation.user_id != body.user_id
             or operation.action.value != body.action.value
-            or (operation.device_id is not None and operation.device_id != body.device_id)
+            or operation.device_id != body.device_id
         ):
             message = "Operation identity or action mismatch"
             raise RequestNotFoundError(message)

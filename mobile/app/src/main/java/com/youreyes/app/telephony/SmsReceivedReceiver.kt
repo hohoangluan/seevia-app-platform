@@ -5,8 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import com.youreyes.app.actions.lookupSender
+import com.youreyes.app.actions.smsSender
 import com.youreyes.app.network.PhoneEventSender
-import com.youreyes.app.service.safeAnnouncementName
 import java.util.concurrent.Executors
 
 class SmsReceivedReceiver : BroadcastReceiver() {
@@ -34,9 +34,6 @@ class SmsReceivedReceiver : BroadcastReceiver() {
     }
 }
 
-internal fun smsNotice(address: String?, contactName: (String) -> String?): Pair<String, String>? {
-    val number = address?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    val tail = number.filter { it in '0'..'9' }.takeLast(3).takeIf { it.length == 3 } ?: return null
-    val name = contactName(number)?.safeAnnouncementName() ?: return null
-    return name to tail
-}
+/** Contact name with its tail, or the same sender label the inbox reader uses when there is no contact. */
+internal fun smsNotice(address: String?, contactName: (String) -> String?): Pair<String, String?>? =
+    address?.trim()?.takeIf { it.isNotEmpty() }?.let { smsSender(it, contactName) }

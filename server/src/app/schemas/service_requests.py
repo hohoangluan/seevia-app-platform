@@ -147,36 +147,3 @@ class CallAnswerRequest(ServiceRequest):
 
 class CallRejectRequest(ServiceRequest):
     """Reject the currently ringing phone call."""
-
-
-class QuotesSpeakRequest(ServiceRequest):
-    """Speak a quote or custom text."""
-
-    text: TrimmedNonEmptyStr
-    quote_id: str | None = None
-
-
-class MediaPlayRequest(ServiceRequest):
-    """Play a media track or song."""
-
-    song: TrimmedNonEmptyStr
-    media_id: str | None = None
-
-
-class CameraCaptureRequest(ServiceRequest):
-    """Capture a photo or video."""
-
-    mode: str = "photo"
-
-
-class DisplayShowRequest(ServiceRequest):
-    """Show a message on the device display."""
-
-    message: TrimmedNonEmptyStr
-
-
-class SystemSettingsRequest(ServiceRequest):
-    """Update a system setting on the device."""
-
-    setting_key: TrimmedNonEmptyStr
-    value: str | None = None

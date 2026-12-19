@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Looper
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.youreyes.app.launch.launchViaFullScreenNotification
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
@@ -28,6 +29,10 @@ internal fun hasPermission(context: Context, permission: String): Boolean =
 internal fun hasLocationPermission(context: Context): Boolean =
     hasPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ||
         hasPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+
+internal fun isLocationSwitchedOn(context: Context): Boolean =
+    (context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager)
+        ?.let(LocationManagerCompat::isLocationEnabled) == true
 
 internal fun isInstalled(context: Context, packageName: String): Boolean =
     runCatching { context.packageManager.getPackageInfo(packageName, 0) }.isSuccess

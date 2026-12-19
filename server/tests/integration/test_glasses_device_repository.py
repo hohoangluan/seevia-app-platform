@@ -195,3 +195,13 @@ async def test_get_active_user_id_returns_owner_for_active_pairing(
     await db_session.commit()
 
     assert await repo.get_active_user_id("glasses-a") == "user-1"
+
+
+async def test_relink_to_previous_glasses_removes_newer_pairing(db_session: AsyncSession) -> None:
+    """A to B to A must leave just A receiving this owner's notifications."""
+    repo = GlassesDeviceRepository(db_session)
+    for device_id in ("a", "b", "a"):
+        await repo.link(user_id="owner", device_id=device_id)
+        await db_session.commit()
+    assert await repo.get_active_user_id("b") is None
+    assert await repo.get_active_device_id("owner") == "a"

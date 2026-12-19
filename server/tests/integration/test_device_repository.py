@@ -367,3 +367,36 @@ async def test_short_push_token_fingerprint_is_rejected_by_check_constraint(
     with pytest.raises(IntegrityError, match="ck_devices_push_token_fingerprint"):
         await db_session.commit()
     await db_session.rollback()
+
+
+async def test_reactivating_a_previous_phone_replaces_current_phone(
+    db_session: AsyncSession,
+) -> None:
+    """A to B to A must leave just A authorized for phone events, GPS and contacts."""
+    repo = DeviceRepository(db_session)
+    for device_id in ("a", "b", "a"):
+        await repo.register(_registration_request(user_id="owner", device_id=device_id))
+        await db_session.commit()
+    current = await repo.get_latest_active_device("owner")
+    assert current is not None
+    assert current.device_id == "a"
+    old = await repo.get_by_device_id("b")
+    assert old is not None
+    assert old.status is DeviceStatus.INACTIVE
+
+
+async def test_stale_invalid_push_token_does_not_deactivate_replacement(
+    db_session: AsyncSession,
+) -> None:
+    """An FCM response can arrive after the phone has already rotated the push token."""
+    repo = DeviceRepository(db_session)
+    for seed in ("a", "b"):
+        await repo.register(
+            _registration_request(user_id="owner", device_id="phone", fingerprint_seed=seed)
+        )
+        await db_session.commit()
+    await repo.deactivate_invalid_token(device_id="phone", fingerprint="a" * 64)
+    await db_session.commit()
+    active = await repo.get_latest_active_device("owner")
+    assert active is not None
+    assert active.push_token_fingerprint == "b" * 64

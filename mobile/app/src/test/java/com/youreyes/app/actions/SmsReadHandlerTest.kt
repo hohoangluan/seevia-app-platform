@@ -25,7 +25,7 @@ class SmsReadHandlerTest {
         val messages = result.resultData["messages"] as List<*>
         assertEquals(20, messages.size)
         assertEquals(
-            mapOf("id" to "3", "from" to "số đuôi 768", "text" to body.dropLast(1),
+            mapOf("id" to "3", "from" to "+84000000768", "text" to body.dropLast(1),
                 "received_at" to "1970-01-12T13:46:40Z"),
             messages[0],
         )

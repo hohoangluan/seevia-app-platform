@@ -127,3 +127,46 @@ async def test_contacts_update_only_sends_masked_metadata_and_tail_disambiguates
             assert len(seen) == 2
             assert seen[1]["hash"] != seen[0]["hash"]
             assert sim.execute("contact_call", {"name": "Anh Bình"})[0] is True
+
+
+async def test_self_navigation_uses_request_id_and_phone_permission(tmp_path: Path) -> None:
+    """Mirror the Android GPS handshake without fabricating a geocoded destination."""
+    sim = PhoneSim(
+        app_url="http://test",
+        token="fixture",
+        user_id="u",
+        device_id="d",
+        scenario=dict(DEFAULT_SCENARIO),
+        log_path=tmp_path / "phone.jsonl",
+    )
+    navigation_id = "12345678-1234-1234-1234-123456789012"
+    params = {
+        "provider": "self",
+        "navigation_id": navigation_id,
+        "destination": {"address": "Bưu điện"},
+        "navigation_issued_at_ms": 12345,
+    }
+    try:
+        invalid_cases: list[tuple[dict[str, object], str]] = [
+            ({"navigation_id": "bad"}, "NAVIGATION_START_FAILED"),
+            ({"navigation_issued_at_ms": 0}, "CURRENT_LOCATION_UNAVAILABLE"),
+        ]
+        for overrides, error in invalid_cases:
+            ok, failure = sim.execute("navigation_start", {**params, **overrides})
+            assert not ok
+            assert failure["code"] == error
+        sim.sc["capabilities"] = {"fine_location": False}
+        ok, failure = sim.execute("navigation_start", params)
+        assert not ok
+        assert failure["code"] == "LOCATION_PERMISSION_DENIED"
+        sim.sc["capabilities"] = {"fine_location": True}
+        ok, result = sim.execute("navigation_start", params)
+        assert ok
+        assert result["navigation_id"] == navigation_id
+        assert result["destination"] == {"address": "Bưu điện", "lat": None, "lng": None}
+        assert sim.execute("navigation_stop", {"navigation_id": navigation_id}) == (
+            True,
+            {"navigation_id": navigation_id, "navigation_state": "stopped"},
+        )
+    finally:
+        await sim._http.aclose()  # noqa: SLF001

@@ -164,6 +164,8 @@ async def test_adapter_uses_distinct_internal_event_endpoint_and_bearer() -> Non
     "fields",
     [
         {"type": "sms_received", "sender": "Mẹ", "number_tail": "768"},
+        {"type": "sms_received", "sender": "số đuôi 768"},
+        {"type": "sms_received", "sender": "Viettel"},
         {"type": "app_message_received", "app": "Zalo", "sender": "Mẹ"},
         {"type": "app_call_incoming", "app": "WhatsApp", "sender": "Bố"},
     ],
@@ -185,8 +187,8 @@ async def test_message_events_forward_only_sender_metadata(fields: dict[str, str
     "fields",
     [
         {"type": "sms_received", "sender": "0987654321", "number_tail": "321"},
-        {"type": "sms_received", "sender": "Mẹ"},
-        {"type": "app_message_received", "app": "SMS", "sender": "Mẹ"},
+        {"type": "sms_received", "number_tail": "768"},
+        {"type": "app_message_received", "app": "", "sender": "Mẹ"},
         {"type": "app_call_incoming", "app": "Zalo", "sender": "Mẹ", "number_tail": "123"},
     ],
 )

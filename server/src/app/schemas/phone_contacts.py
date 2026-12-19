@@ -19,6 +19,9 @@ class PhoneContact(BaseModel):
 
     name: Annotated[TrimmedNonEmptyStr, Field(max_length=160)]
     number_tails: list[NumberTail] = Field(max_length=100)
+    emergency: bool = Field(
+        default=False, description="The person the app calls for an emergency; sent only when true."
+    )
 
     @field_validator("name")
     @classmethod

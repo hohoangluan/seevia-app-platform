@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.device import Device
 from app.models.enums import DevicePlatform, DeviceStatus
+from app.repositories.pairing import lock_pairing
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,8 +71,14 @@ class DeviceRepository:
 
     async def register(self, request: DeviceRegistrationRequest) -> DeviceRegisterOutcome:
         """Insert or rotate one device row (see module docstring); does not commit."""
+        await lock_pairing(
+            self._session, kind="phone", user_id=request.user_id, device_id=request.device_id
+        )
         result = await self._session.execute(
-            select(Device).where(Device.device_id == request.device_id).with_for_update()
+            select(Device)
+            .where(Device.device_id == request.device_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
         existing = result.scalar_one_or_none()
 
@@ -91,6 +98,7 @@ class DeviceRepository:
         if existing.status is DeviceStatus.REVOKED:
             return DeviceIsRevoked(device_id=request.device_id)
 
+        await self._deactivate_siblings(request)
         existing.push_token_ciphertext = request.push_token_ciphertext
         existing.push_token_fingerprint = request.push_token_fingerprint
         existing.last_seen_at = request.last_seen_at
@@ -99,16 +107,34 @@ class DeviceRepository:
         await self._session.flush()
         return DeviceRotated(device=existing)
 
+    async def _deactivate_siblings(self, request: DeviceRegistrationRequest) -> None:
+        await self._session.execute(
+            update(Device)
+            .where(
+                Device.user_id == request.user_id,
+                Device.device_id != request.device_id,
+                Device.status == DeviceStatus.ACTIVE,
+            )
+            .values(status=DeviceStatus.INACTIVE, updated_at=datetime.now(UTC))
+        )
+
+    async def deactivate_invalid_token(self, *, device_id: str, fingerprint: str) -> None:
+        """Deactivate only the push token rejected by FCM, never a replacement token."""
+        await self._session.execute(
+            update(Device)
+            .where(
+                Device.device_id == device_id,
+                Device.status == DeviceStatus.ACTIVE,
+                Device.push_token_fingerprint == fingerprint,
+            )
+            .values(status=DeviceStatus.INACTIVE, updated_at=datetime.now(UTC))
+        )
+
     async def _insert_and_deactivate_siblings(
         self, request: DeviceRegistrationRequest
     ) -> DeviceRegisterOutcome:
         """Insert a brand-new active device row and deactivate the user's other active rows."""
-        await self._session.execute(
-            update(Device)
-            .where(Device.user_id == request.user_id, Device.status == DeviceStatus.ACTIVE)
-            .values(status=DeviceStatus.INACTIVE, updated_at=datetime.now(UTC))
-        )
-
+        await self._deactivate_siblings(request)
         new_device = Device(
             user_id=request.user_id,
             device_id=request.device_id,

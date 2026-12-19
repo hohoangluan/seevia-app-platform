@@ -8,7 +8,6 @@ any other status is dead-lettered.
 
 from __future__ import annotations
 
-import ipaddress
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -58,19 +57,9 @@ def validate_callback_url(url: str, allowed_hosts: list[str]) -> None:
         msg = "Callback URL missing hostname"
         raise SsfValidationError(msg)
 
-    if allowed_hosts and hostname not in allowed_hosts:
+    if hostname not in allowed_hosts:
         msg = f"Host '{hostname}' is not in CALLBACK_ALLOWED_HOSTS"
         raise SsfValidationError(msg)
-
-    try:
-        ip = ipaddress.ip_address(hostname)
-        if (ip.is_private or ip.is_loopback or ip.is_link_local) and (
-            not allowed_hosts or hostname not in allowed_hosts
-        ):
-            msg = f"Forbidden IP target: {hostname}"
-            raise SsfValidationError(msg)
-    except ValueError:
-        pass
 
 
 def _classify(status_code: int) -> CallbackOutcome:
@@ -150,24 +139,7 @@ class CallbackAdapter:
 
         try:
             response = await client.post(url_str, json=payload, headers=headers)
-            status_code = response.status_code
-
-            if _HTTP_OK_MIN <= status_code < _HTTP_OK_MAX:
-                return CallbackOutcome(
-                    status=CallbackOutcomeStatus.DELIVERED,
-                    http_status_code=status_code,
-                )
-            if status_code in {408, 429} or status_code >= _HTTP_SERVER_ERROR_MIN:
-                return CallbackOutcome(
-                    status=CallbackOutcomeStatus.RETRY,
-                    http_status_code=status_code,
-                    error_reason=f"HTTP {status_code}",
-                )
-            return CallbackOutcome(
-                status=CallbackOutcomeStatus.DEAD_LETTER,
-                http_status_code=status_code,
-                error_reason=f"HTTP {status_code} permanent error",
-            )
+            return _classify(response.status_code)
         except (OSError, httpx.HTTPError) as exc:
             return CallbackOutcome(
                 status=CallbackOutcomeStatus.RETRY,

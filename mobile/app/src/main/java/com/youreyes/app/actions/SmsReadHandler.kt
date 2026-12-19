@@ -13,6 +13,8 @@ import com.youreyes.app.service.appNoticeInbox
 import com.youreyes.app.service.limitCodePoints
 import com.youreyes.app.service.safeAnnouncementName
 
+private const val UNKNOWN_SMS_SENDER = "Người gửi không rõ"
+
 internal data class InboxSms(val id: String, val address: String, val body: String, val date: Long)
 
 class SmsReadHandler : ActionHandler {
@@ -57,20 +59,16 @@ internal fun readSms(
     return try {
         val smsMessages = unread(now - PHONE_INBOX_WINDOW_MS).take(MAX_PHONE_MESSAGES).map { sms ->
             val address = sms.address.trim()
-            val isNumber = ContactLookup.looksLikePhoneNumber(address)
-            val tail = if (isNumber) address.filter { it in '0'..'9' }.takeLast(3) else ""
-            val contact = if (isNumber) contactName(address)?.safeAnnouncementName() else null
-            val sender = when {
-                address.isEmpty() -> "Người gửi không rõ"
-                isNumber -> contact ?: "số đuôi $tail"
-                else -> address
-            }
+            val (label, tail) = smsSender(address, contactName)
+            // The owner asked to hear the number of an unknown sender. Arrival events still carry only its tail.
+            val unknownNumber = tail == null && ContactLookup.looksLikePhoneNumber(address)
+            val sender = if (unknownNumber) address.filter { it.isDigit() || it == '+' } else label
             sms.date to buildMap {
                 put("id", sms.id)
                 put("from", sender)
                 put("text", sms.body.limitCodePoints(1000))
                 put("received_at", Timestamps.utc(sms.date))
-                if (contact != null && tail.length == 3) put("number_tail", tail)
+                if (tail != null) put("number_tail", tail)
             }
         }
         result(smsMessages)
@@ -79,6 +77,16 @@ internal fun readSms(
     } catch (_: RuntimeException) {
         if (appMessages.isEmpty()) failure("SMS_READ_FAILED", "Could not read SMS inbox") else result(emptyList())
     }
+}
+
+/** Spoken sender of an SMS. The tail is present only when a contact name needs it to tell two numbers apart. */
+internal fun smsSender(address: String, contactName: (String) -> String?): Pair<String, String?> {
+    if (!ContactLookup.looksLikePhoneNumber(address)) {
+        return (address.safeAnnouncementName() ?: UNKNOWN_SMS_SENDER) to null
+    }
+    val tail = address.filter { it in '0'..'9' }.takeLast(3)
+    val contact = contactName(address)?.safeAnnouncementName() ?: return "số đuôi $tail" to null
+    return contact to tail.takeIf { it.length == 3 }
 }
 
 private fun unreadInbox(context: Context, cutoff: Long): List<InboxSms> {

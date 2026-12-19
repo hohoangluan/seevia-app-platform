@@ -647,3 +647,27 @@ async def test_record_delivery_permanent_failure_noops_when_request_already_term
     assert result.result == {"ok": True}
     assert result.error is None
     assert result.delivery_state is DeliveryState.SENDING
+
+
+async def test_claim_skips_expired_and_unreachable_requests_before_batch_limit(
+    db_session: AsyncSession,
+) -> None:
+    """One disconnected user's old request must not block newer commands to active phones."""
+    now = datetime.now(UTC)
+    await _register_active_device(db_session, user_id="ready", device_id="phone")
+    offline = _direct_operation(user_id="offline", next_delivery_at=now - timedelta(seconds=3))
+    expired = _direct_operation(user_id="ready", next_delivery_at=now - timedelta(seconds=2))
+    expired.expires_at = now
+    ready = _direct_operation(user_id="ready", next_delivery_at=now - timedelta(seconds=1))
+    db_session.add_all([offline, expired, ready])
+    await db_session.commit()
+    repo = OperationRepository(db_session)
+    claimed = await repo.claim_due_deliveries(
+        now=now, lease_until=now + timedelta(seconds=30), limit=1
+    )
+    assert [row.request_id for row in claimed] == [ready.request_id]
+    assert offline.delivery_attempts == expired.delivery_attempts == 0
+    assert (
+        await repo.claim_due_deliveries(now=now, lease_until=now + timedelta(seconds=30), limit=5)
+        == []
+    )

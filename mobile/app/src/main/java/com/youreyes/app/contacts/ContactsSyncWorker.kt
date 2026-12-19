@@ -17,6 +17,9 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.youreyes.app.actions.ContactLookup
+import com.youreyes.app.actions.EmergencyCall
+import com.youreyes.app.actions.emergencyRecipient
 import com.youreyes.app.core.AppConfig
 import com.youreyes.app.network.DeviceApiClient
 import com.youreyes.app.network.HttpStatusException
@@ -69,7 +72,11 @@ class ContactsSyncWorker(context: Context, params: WorkerParameters) : Coroutine
                 val number = cursor.getString(1) ?: continue
                 rows += name to number
             }
-            ContactSnapshot.from(rows)
+            // The same resolution as the emergency call itself, so the spoken name is who gets dialled.
+            val emergency = emergencyRecipient(EmergencyCall.savedNumber(context)) {
+                ContactLookup.findByName(context, it)
+            }
+            ContactSnapshot.from(rows, emergency.orEmpty())
         }
 }
 

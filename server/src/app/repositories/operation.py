@@ -13,12 +13,12 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, case, func, or_, select, true, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app.models.enums import CallbackState, DeliveryState, RequestState
+from app.models.device import Device
+from app.models.enums import CallbackState, DeliveryState, DeviceStatus, RequestState
 from app.models.operation import JsonObject, Operation
-from app.repositories.device import DeviceRepository
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -182,7 +182,7 @@ class OperationRepository:
     ) -> list[Operation]:
         """Lease up to ``limit`` due deliveries to this worker (``FOR UPDATE SKIP LOCKED``).
 
-        Due means processing and either received/retry with ``next_delivery_at <= now``
+        Due means unexpired, processing and either received/retry with ``next_delivery_at <= now``
         or ``sending`` with an expired lease (crash recovery). Each claimed row gets
         the user's latest active phone as ``device_id``; rows whose user has no active
         phone are skipped and stay due.
@@ -197,22 +197,32 @@ class OperationRepository:
                 Operation.delivery_locked_until <= now,
             ),
         )
-        candidates_result = await self._session.execute(
-            select(Operation)
-            .where(Operation.request_state == RequestState.PROCESSING, due_predicate)
+        # Filter before LIMIT, so disconnected owners cannot starve the queue.
+        # Resolve only the phone ID during claim, in the same indexed query.
+        phone = (
+            select(Device.device_id)
+            .where(Device.user_id == Operation.user_id, Device.status == DeviceStatus.ACTIVE)
+            .order_by(Device.last_seen_at.desc(), Device.device_id)
+            .limit(1)
+            .lateral()
+        )
+        candidates = await self._session.execute(
+            select(Operation, phone.c.device_id)
+            .join(phone, true())
+            .where(
+                Operation.request_state == RequestState.PROCESSING,
+                Operation.expires_at > now,
+                due_predicate,
+            )
             .order_by(Operation.next_delivery_at.asc().nulls_last(), Operation.created_at.asc())
             .limit(limit)
-            .with_for_update(skip_locked=True)
+            .with_for_update(of=Operation, skip_locked=True)
+            .execution_options(populate_existing=True)
         )
-        candidates = candidates_result.scalars().all()
 
-        device_repository = DeviceRepository(self._session)
         claimed: list[Operation] = []
-        for candidate in candidates:
-            device = await device_repository.get_latest_active_device(candidate.user_id)
-            if device is None:
-                continue
-            candidate.device_id = device.device_id
+        for candidate, device_id in candidates:
+            candidate.device_id = device_id
             candidate.delivery_state = DeliveryState.SENDING
             candidate.delivery_attempts += 1
             candidate.delivery_locked_until = lease_until
@@ -222,6 +232,26 @@ class OperationRepository:
         if claimed:
             await self._session.flush()
         return claimed
+
+    async def get_delivery_target(
+        self, *, request_id: UUID, lease_until: datetime, now: datetime
+    ) -> Device | None:
+        """Revalidate the lease, deadline and assigned phone before sending a queued command."""
+        target: Device | None = await self._session.scalar(
+            select(Device)
+            .join(Operation, Operation.device_id == Device.device_id)
+            .where(
+                Operation.request_id == request_id,
+                Operation.request_state == RequestState.PROCESSING,
+                Operation.delivery_state == DeliveryState.SENDING,
+                Operation.delivery_locked_until == lease_until,
+                Operation.delivery_locked_until > now,
+                Operation.expires_at > now,
+                Device.user_id == Operation.user_id,
+                Device.status == DeviceStatus.ACTIVE,
+            )
+        )
+        return target
 
     async def record_delivery_sent(self, *, request_id: UUID, lease_until: datetime) -> bool:
         """Fenced: mark the leased delivery as sent (the operation stays processing)."""
@@ -278,6 +308,10 @@ class OperationRepository:
                 delivery_locked_until=None,
                 next_delivery_at=None,
                 request_state=RequestState.FAILED,
+                next_callback_at=case(
+                    (Operation.callback_state == CallbackState.PENDING, func.now()),
+                    else_=None,
+                ),
                 error=error,
                 completed_at=func.now(),
                 updated_at=func.now(),
@@ -389,7 +423,10 @@ class OperationRepository:
         """
         locked_row = (
             await self._session.execute(
-                select(Operation).where(Operation.request_id == report.request_id).with_for_update()
+                select(Operation)
+                .where(Operation.request_id == report.request_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         if locked_row is None:
@@ -417,6 +454,8 @@ class OperationRepository:
                 error=report.error,
                 completed_at=func.now(),
                 delivery_state=DeliveryState.REPORT_RECEIVED,
+                delivery_locked_until=None,
+                next_delivery_at=None,
                 report_payload_hash=report.report_payload_hash,
                 callback_state=report.callback_state,
                 next_callback_at=report.next_callback_at,
@@ -455,6 +494,8 @@ class OperationRepository:
             .values(
                 request_state=RequestState.TIMED_OUT,
                 delivery_state=DeliveryState.REPORT_TIMEOUT,
+                delivery_locked_until=None,
+                next_delivery_at=None,
                 completed_at=func.now(),
                 error=error,
                 updated_at=func.now(),

@@ -42,7 +42,9 @@ class PhoneContactsService:
             user_id=body.user_id,
             device_id=body.device_id,
             hash_value=body.hash,
-            ciphertext=self._cipher.encrypt(_CONTACTS.dump_json(body.contacts)).decode("ascii"),
+            ciphertext=self._cipher.encrypt(
+                _CONTACTS.dump_json(body.contacts, exclude_defaults=True)
+            ).decode("ascii"),
         )
         if snapshot is None:
             message = "Active Android device not found for this owner"
