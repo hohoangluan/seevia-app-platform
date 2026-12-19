@@ -280,7 +280,7 @@ Mã lỗi: `CONTACT_NOT_FOUND`, `MULTIPLE_CONTACTS_FOUND`, `CONTACT_PERMISSION_D
 
 Kết quả cuối: `{"lat", "lng", "address", "captured_at"}`; `address` là `null` khi không tra được địa chỉ.
 
-Mã lỗi: `LOCATION_PERMISSION_DENIED`, `CURRENT_LOCATION_UNAVAILABLE`.
+Mã lỗi: `LOCATION_PERMISSION_DENIED`, `LOCATION_DISABLED` (điện thoại tắt định vị), `CURRENT_LOCATION_UNAVAILABLE`.
 
 ### 6.9. `POST /api/v1/service/capabilities` — Quyền và cài đặt trên điện thoại
 
@@ -394,7 +394,7 @@ Không gắn với request nào. App Communication Server `POST` tới
 { "device_id": "glasses-123", "type": "app_message_received", "app": "Zalo", "sender": "Mẹ" }
 ```
 
-`app_call_incoming` có cùng các trường với `app_message_received`. Danh sách app hỗ trợ gồm Zalo, Messenger, Telegram, WhatsApp, Viber và Grab. Nội dung thông báo nằm trên điện thoại cho đến khi chạy `sms_read`.
+`app_call_incoming` có cùng các trường với `app_message_received`. `app` là tên hiển thị của ứng dụng trên điện thoại, tối đa 60 ký tự. Điện thoại báo mọi thông báo có chuông hoặc rung mà người dùng gạt đi được, bỏ qua nhạc, tải xuống và thông báo im lặng. `sms_received` bỏ `number_tail` khi người gửi là số lạ (`"số đuôi 768"`) hoặc tên thương hiệu. Mỗi tin là một sự kiện để kính đếm. Nội dung thông báo nằm trên điện thoại cho đến khi chạy `sms_read`.
 
 ## 9. Giới hạn phạm vi
 

@@ -1,7 +1,6 @@
 # App SeeVia — đợt 2: thiết kế
 
 **Trạng thái: người dùng ĐÃ DUYỆT 2026-10-20 (kể cả "kính offline/bận → đổ chuông điện thoại"), nhưng CHƯA thực thi — chờ người dùng bảo bắt đầu.**
-Bước tiếp khi được bảo: `superpowers:writing-plans` từ spec này.
 
 Ngày 2026-10-20. Repo AB (`app-demo-backend`): app `mobile/`, server `server/`. Server kính VH = `visioncare-host-demo`.
 Đợt 2 = phần còn lại của spec lớn `2026-10-20-seevia-mobile-app-design.md` (đọc mục "Vì sao", "Người dùng đã chốt", "Mục tiêu", "Không làm",

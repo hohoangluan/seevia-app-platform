@@ -59,7 +59,7 @@ server/ ── cập nhật trạng thái cuối ── POST callback tới serv
 `IncomingCallMonitor`, `SmsReceivedReceiver` và `MediaControlListenerService` gửi sự kiện qua
 `POST /api/v1/device/event`. `services/device_events.py` xác định kính đã ghép, áp dụng cài đặt
 riêng tư cho người gọi SIM và chuyển sự kiện đến `<origin của CALLBACK_URL>/internal/device-events`.
-Thông báo tin đến chứa tên người gửi cùng tên ứng dụng hoặc số đuôi. Điện thoại trả nội dung qua `sms_read`
+Mỗi tin đến là một sự kiện chứa tên người gửi cùng tên ứng dụng, hoặc số đuôi nếu là số lạ. Điện thoại trả nội dung (và số đầy đủ của số lạ) qua `sms_read`
 từ SMS và AppNoticeInbox.
 
 Điện thoại chủ kính thực thi mọi cuộc gọi, SMS và SOS qua SIM. VH dùng

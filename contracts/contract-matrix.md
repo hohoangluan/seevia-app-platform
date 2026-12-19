@@ -5,7 +5,7 @@ Context cô đọng cho Phase P0. Matrix này chỉ tổng hợp contract đã c
 đang mở.
 
 Decision ID `D-01` đến `D-13` tương ứng với mục 1 đến 13 trong
-[`CONTRACT_DECISIONS.md`](../CONTRACT_DECISIONS.md). Giá trị ở cột **Blocker**
+the contract decisions note. Giá trị ở cột **Blocker**
 phải được xử lý qua Decisions log trước khi dùng để bổ sung hành vi chưa có
 trong source contract.
 
@@ -45,7 +45,7 @@ union đã được contract nêu rõ.
 | `POST /api/v1/service/contact/call` | `contact_call` | `contact_call` | 60s | `name:string` không rỗng, `number_tail` tuỳ chọn (ví dụ `***123`) | `{call_state:"calling",contact_name:string,phone_number:string (masked)}` | `CONTACT_NOT_FOUND`, `MULTIPLE_CONTACTS_FOUND`, `CONTACT_PERMISSION_DENIED`, `CALL_PERMISSION_DENIED`, `CALL_FAILED`; `MULTIPLE_CONTACTS_FOUND.details={candidates:[{name,phone_number(masked)}]}` | `D-07` |
 | `POST /api/v1/service/contact/sms` | `contact_sms` | `contact_sms` | 60s | `name:string` không rỗng, `text:string` không rỗng (≤320 ký tự), `number_tail` tuỳ chọn | `{contact_name:string,sms_sent:true}` | `CONTACT_NOT_FOUND`, `MULTIPLE_CONTACTS_FOUND`, `CONTACT_PERMISSION_DENIED`, `SMS_PERMISSION_DENIED`, `SMS_SEND_FAILED`; `MULTIPLE_CONTACTS_FOUND.details={candidates:[{name,phone_number(masked)}]}` | `D-07` |
 | `POST /api/v1/service/messages/sms/read` | `sms_read` | `sms_read` | 20s | Chỉ `device_id` và `request_id` | `{messages:[{id:string,from:string,text:string,received_at:datetime UTC}]}`, gộp SMS và thông báo ứng dụng, tối đa 20 tin mới nhất trước. Trường tùy chọn: `app`, `title`, `group`, `number_tail` | `SMS_READ_PERMISSION_DENIED`, `SMS_READ_FAILED` | — |
-| `POST /api/v1/service/location/get` | `location_get` | `location_get` | 30s | Chỉ các trường `common` | `{lat,lng,address,captured_at}` | `LOCATION_PERMISSION_DENIED`, `CURRENT_LOCATION_UNAVAILABLE` | — |
+| `POST /api/v1/service/location/get` | `location_get` | `location_get` | 30s | Chỉ các trường `common` | `{lat,lng,address,captured_at}` | `LOCATION_PERMISSION_DENIED`, `LOCATION_DISABLED`, `CURRENT_LOCATION_UNAVAILABLE` | — |
 | `POST /api/v1/service/capabilities` | `capabilities_get` | `capabilities_get` | 30s | Chỉ các trường `common` | `{capabilities:{...}}` (xem [API cho VH](../docs/external-client-api.md#611-post-apiv1servicecapabilities--quyền-và-cài-đặt-trên-điện-thoại)) | — | — |
 | `POST /api/v1/service/call/answer` | `call_answer` | `call_answer` | 20s | Chỉ các trường `common` | `{call_state:"answered"}` | `NO_INCOMING_CALL`, `CALL_PERMISSION_DENIED`, `CALL_CONTROL_UNSUPPORTED`, `CALL_CONTROL_FAILED` | — |
 | `POST /api/v1/service/call/reject` | `call_reject` | `call_reject` | 20s | Chỉ các trường `common` | `{call_state:"rejected"}` | `NO_INCOMING_CALL`, `CALL_PERMISSION_DENIED`, `CALL_CONTROL_UNSUPPORTED`, `CALL_CONTROL_FAILED` | — |
@@ -63,7 +63,7 @@ Gọi, SMS và SOS qua SIM sử dụng các action điện thoại trong bảng 
 
 | Endpoint | Xác thực | Hợp đồng |
 |---|---|---|
-| `PUT /api/v1/device/contacts` | Device Bearer | `{user_id,device_id,contacts:[{name,number_tails:["***123"]}],hash}`. Hash SHA-256 hex của danh sách ổn định. Chỉ nhận điện thoại active thuộc user. `200 {status:"ok",data:{synced_at,hash}}` kể cả gửi lại cùng hash. Body sai 400. Sai chủ hoặc thiết bị 404. |
+| `PUT /api/v1/device/contacts` | Device Bearer | `{user_id,device_id,contacts:[{name,number_tails:["***123"],emergency?:true}],hash}`. `emergency` đánh dấu người mà app gọi khi khẩn cấp, để kính đọc tên; chỉ gửi khi đúng và không kèm số. Hash SHA-256 hex của danh sách ổn định. Chỉ nhận điện thoại active thuộc user. `200 {status:"ok",data:{synced_at,hash}}` kể cả gửi lại cùng hash. Body sai 400. Sai chủ hoặc thiết bị 404. |
 | `GET /api/v1/service/phone-contacts` | Public Bearer, `calls:manage` | Query `glasses_device_id`, `known_hash` tuỳ chọn. `200 {status:"ok",data:{contacts,synced_at,hash}}` chỉ theo bản ghép kính active. Chưa đồng bộ: cả ba trường null. Cùng hash: `contacts:null`. Danh bạ đã đồng bộ nhưng rỗng: `contacts:[]`. Kính chưa ghép 404. |
 | `POST /api/v1/service/phone-contacts/sync` | Public Bearer, `calls:manage` | Query `glasses_device_id`. Gửi FCM data `{action:"contacts_sync",known_hash}` đến điện thoại active (hash rỗng khi chưa có bản). `200 {status:"ok",data:{requested:true}}` xác nhận gửi thông báo. Thiếu ghép hoặc thiếu điện thoại 404. Gửi thất bại 503. |
 
