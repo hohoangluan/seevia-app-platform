@@ -110,3 +110,9 @@ claude.md      development rules and quality gates
 Most documents are written in Vietnamese, the language of the product and the team.
 
 Never commit `.env`, `local.properties`, `google-services.json`, Firebase service-account files or raw tokens.
+
+## License
+
+Original project source code and project-authored documentation are licensed under the [Apache License 2.0](LICENSE) to the extent the respective copyright holders have granted those rights and unless separately specified. Copyright and attribution notices must be preserved as required by the license; see [NOTICE](NOTICE).
+
+Third-party dependencies, SDKs, external service integrations and media, including Firebase and Spotify, remain governed by their respective licenses and provider terms. This license does not grant rights to third-party trademarks or content.
